@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Examen Diocésain</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0e5c5a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f2;--cd:#fff;--tx:#152a2b;--mu:#617271;--pr:#0e5c5a;--pr2:#127572;--ac:#c8952b;--acs:#fbf3e2;--ok:#1d7a4f;--ko:#b83a2e;--wa:#a8700f;--bd:#e2e8e4;--sf:#f7f9f7;--sh:0 1px 2px rgba(16,42,40,.05),0 4px 14px -6px rgba(16,42,40,.12);--r:14px;--ff:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--fm:'JetBrains Mono',ui-monospace,monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1716;--cd:#14211f;--tx:#e6efec;--mu:#93a6a2;--pr:#4fbfb6;--pr2:#3aa49c;--ac:#e2b456;--acs:#2a2414;--bd:#233532;--sf:#182725;--ok:#55c991;--ko:#ef8074;--wa:#e0b252;--sh:0 1px 2px rgba(0,0,0,.3),0 6px 18px -8px rgba(0,0,0,.5)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:400 16px/1.5 var(--ff);background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:linear-gradient(135deg,#0b4a48,#127572);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;box-shadow:0 2px 12px -4px rgba(8,40,38,.4)}
+header::before{content:"";flex:none;width:34px;height:34px;border-radius:10px;background:#c8952b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 10 12 5 2 10l10 5 10-5z'/%3E%3Cpath d='M6 12v5c3 3 9 3 12 0v-5'/%3E%3C/svg%3E") center/20px no-repeat}
+header input{flex:1;min-width:0;background:transparent;border:0;border-bottom:1.5px solid transparent;color:#fff;font:700 18px/1.3 var(--ff);letter-spacing:-.01em;padding:4px 0;outline:0}
+header input:focus{border-bottom-color:#ffffff88}
+button{font:inherit;cursor:pointer}
+header button{background:#c8952b;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:14px}
+main{max-width:980px;margin:0 auto;padding:16px 14px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding:6px 8px env(safe-area-inset-bottom);z-index:5;box-shadow:0 -4px 16px -8px rgba(16,42,40,.15)}
+nav button{flex:1;background:none;border:0;margin:2px 4px 6px;padding:11px 4px;border-radius:12px;color:var(--mu);font-weight:600;font-size:14px;transition:.15s}
+nav button.on{color:var(--pr);background:color-mix(in srgb,var(--pr) 12%,transparent)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;background:var(--cd);border:1px solid var(--bd);border-radius:999px;padding:8px 14px;color:var(--tx);font-size:14px;font-weight:600;transition:.15s}
+.chip.on{background:var(--pr);color:#fff;border-color:var(--pr);box-shadow:0 4px 12px -4px color-mix(in srgb,var(--pr) 60%,transparent)}
+.chip small{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent);color:inherit;opacity:1;font-size:12px}
+.kp{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 16px}
+.kp div{background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:12px 6px;text-align:center;box-shadow:var(--sh)}
+.kp div:last-child{background:var(--acs);border-color:color-mix(in srgb,var(--ac) 35%,transparent)}
+.kp b{display:block;font:700 18px/1.2 var(--fm);color:var(--pr);letter-spacing:-.02em}.kp div:last-child b{color:var(--ac)}
+.kp span{display:block;margin-top:4px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.kp span,small,.mu{color:var(--mu);font-size:13px}
+@media(max-width:520px){.kp{grid-template-columns:repeat(3,1fr)}.kp div:nth-child(4),.kp div:nth-child(5){grid-column:span 1}.kp div:first-child,.kp div:nth-child(2){}}
+.bar{display:flex;gap:8px;margin-bottom:12px}
+.bar input,.bar select{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--cd);color:var(--tx);font:inherit;font-size:15px;outline:0}
+.bar select{flex:0 0 auto}
+.bar input:focus,.bar select:focus,.sh input:focus,.sh select:focus{border-color:var(--pr);box-shadow:0 0 0 3px color-mix(in srgb,var(--pr) 18%,transparent)}
+.pri{background:var(--pr);color:#fff;border:0;border-radius:12px;padding:11px 18px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px -4px color-mix(in srgb,var(--pr) 60%,transparent)}
+.pri:active{transform:translateY(1px)}
+.del{background:none;border:1px solid color-mix(in srgb,var(--ko) 40%,transparent);color:var(--ko);border-radius:12px;padding:11px 18px;font-weight:600}
+.card{display:flex;align-items:center;gap:12px;background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:12px 14px;margin-bottom:8px;cursor:pointer;box-shadow:var(--sh);transition:border-color .15s,transform .15s}
+.card:hover{border-color:color-mix(in srgb,var(--pr) 40%,var(--bd))}.card:active{transform:scale(.99)}
+.card .nm{flex:1;min-width:0;font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card .nm small{display:block;font-weight:500;margin-top:2px}
+.mo{font:700 18px var(--fm);min-width:58px;text-align:right;letter-spacing:-.02em}
+.rg{min-width:36px;text-align:center;color:var(--mu);font-weight:700;font-size:13px}
+.bd{font-size:11px;font-weight:700;letter-spacing:.03em;border-radius:999px;padding:4px 9px;white-space:nowrap}
+.bd.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}.bd.ko{background:color-mix(in srgb,var(--ko) 13%,transparent);color:var(--ko)}.bd.nc{background:color-mix(in srgb,var(--wa) 15%,transparent);color:var(--wa)}
+@media(max-width:360px){.card{flex-wrap:wrap;row-gap:6px}.card .nm{flex-basis:100%}.rg{text-align:left;min-width:0}.mo{margin-left:auto}}
+table{border-collapse:collapse;width:100%;background:var(--cd);font-size:14px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+td{font-variant-numeric:tabular-nums}tbody tr:hover td,tr:hover td{background:var(--sf)}
+th{background:var(--sf);color:var(--mu);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;position:sticky;top:0;border-bottom:2px solid var(--bd)}
+tr.t td{font-weight:700;background:color-mix(in srgb,var(--pr) 7%,var(--cd))}
+tr.g td{font-weight:800;background:var(--acs);color:var(--tx);border-top:2px solid var(--ac)}
+.sc{overflow-x:auto;border:1px solid var(--bd);border-radius:var(--r);margin-bottom:20px;box-shadow:var(--sh);background:var(--cd)}
+h3{margin:22px 0 10px;color:var(--tx);font-size:17px;font-weight:800;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+h3::before{content:"";width:4px;height:18px;border-radius:2px;background:var(--ac)}
+main>h3:first-child,.dn>h3:first-child{margin-top:4px}
+.ov{position:fixed;inset:0;background:rgba(6,20,19,.55);backdrop-filter:blur(3px);z-index:20;display:flex;align-items:flex-end;justify-content:center}.ov[hidden]{display:none}
+.sh{background:var(--cd);width:100%;max-width:580px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:8px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px -10px rgba(0,0,0,.3)}
+.sh::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--bd);margin:0 auto 12px}
+@media(min-width:700px){.ov{align-items:center}.sh{border-radius:22px}}
+.shh{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:17px}
+.shh button{background:var(--sf);border:0;width:36px;height:36px;border-radius:50%;font-size:16px;color:var(--mu)}
+.sh label{display:block;font-size:13px;font-weight:600;color:var(--mu);margin-bottom:12px}
+.sh input,.sh select{display:block;width:100%;margin-top:5px;padding:11px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--sf);color:var(--tx);font:500 16px var(--ff);outline:0}
+.sh input.bad{border-color:var(--ko);background:color-mix(in srgb,var(--ko) 6%,var(--sf))}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.gr{display:grid;grid-template-columns:repeat(2,1fr);gap:0 12px;padding:14px 0 2px;border-top:1px solid var(--bd);margin-top:4px}
+@media(min-width:560px){.gr{grid-template-columns:repeat(3,1fr)}}
+.gr i{font-style:normal;font-size:11px;font-weight:700;color:var(--ac);margin-left:2px}
+.gr input{font-family:var(--fm);text-align:center}
+.pv{text-align:center;font-weight:700;padding:12px;margin:6px 0 14px;border-radius:12px;background:color-mix(in srgb,var(--pr) 9%,var(--cd));color:var(--pr)}
+.dn button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:14px 16px;margin-bottom:8px;color:var(--tx);font-weight:600;font-size:15px;box-shadow:var(--sh);transition:border-color .15s}
+.dn button:hover{border-color:color-mix(in srgb,var(--pr) 40%,var(--bd))}
+.dn .mu{line-height:1.6;background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:14px 16px}
+details{background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:12px 14px;margin-top:14px;box-shadow:var(--sh)}
+summary{font-weight:700;cursor:pointer;color:var(--pr)}details .sc{margin:12px 0 0;box-shadow:none}
+p.mu[style]{background:var(--cd);border:1px dashed var(--bd);border-radius:var(--r)}
+.pt{display:none}
+@media(min-width:900px){body{padding-bottom:0;padding-top:0}nav{position:sticky;top:62px;bottom:auto;max-width:980px;margin:0 auto;border:0;background:transparent;box-shadow:none;padding:12px 14px 0;justify-content:flex-start;gap:6px}nav button{flex:0 0 auto;padding:9px 18px;margin:0}}
+@media print{header,nav,.chips,.bar,.card,.kp,details,.ov,.dn{display:none!important}.pt{display:table}body{background:#fff;color:#000;font-size:12px}th{background:#eee!important;color:#000;position:static}.sc{box-shadow:none}}
+</style></head><body>
+<header><input id="ti" aria-label="Titre de la session"><button id="ins" hidden>Installer</button></header>
+<nav><button data-a="tab" data-id="cl">Classes</button><button data-a="tab" data-id="rc">Récapitulatif</button><button data-a="tab" data-id="dn">Données</button></nav>
+<main id="m"></main>
+<div class="ov" id="ov" hidden></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const S=t=>t.split('|').map(x=>{const i=x.lastIndexOf(':');return[x.slice(0,i),+x.slice(i+1)]});
+const T3=l=>`Étude de texte:1|Correct. orthographe:1|Dictée:1|Expression écrite:1|Anglais:3|${l}:2|Maths:4|PCT:3|SVT:2|Géo:2|ECM:2|EPS:2|Info:2|Dessin:1`;
+// Matières et coefficients : repris des fiches de notes du classeur « résultats diocésain 25-26 »
+const C=[
+['3ALL','3ème Allemand','BEPC','3èmes',T3('Allemand')],
+['3ESP','3ème Espagnol','BEPC','3èmes',T3('Espagnol')],
+['PAALL','Première A Allemand','Probatoire','Première A4','Littérature:3|Langue:2|Philo:3|Anglais:4|Allemand:3|Histoire:2|Géo:2|Maths:2|Info:2|EPS:2|Sciences:1|ECM:2|TM:1'],
+['PAESP','Première A Espagnol','Probatoire','Première A4','Littérature:3|Langue:2|Philo:3|Anglais:4|Espagnol:3|Histoire:2|Géo:2|Maths:2|Sciences:1|TM:1|ECM:2|EPS:2|Info:2'],
+['PC','Première C','Probatoire','Première C, D','Maths:6|Physique:4|Info:2|Chimie:2|SVT EEHB:2|Littérature:2|Langue:1|Philo:1|Anglais:3|Histoire:1|ECM:2|EPS:2|TM:1'],
+['PD','Première D','Probatoire','Première C, D','Maths:4|Physique:2|SVT EEHB:6|Chimie:2|Littérature:2|Langue:1|Philo:1|Anglais:3|ECM:2|Histoire:1|TM:1|EPS:2|Info:2'],
+['TAALL','Terminale A Allemand','Baccalauréat','Terminale A4','Littérature:3|Philo:4|Langue:2|Anglais:4|Allemand:3|Histoire:2|Géo:2|Maths:2|Sciences:1|Info théorique:2|ECM:2|EPS:2|Info pratique:1'],
+['TAESP','Terminale A Espagnol','Baccalauréat','Terminale A4','Littérature:3|Langue:2|Philo:4|Anglais:4|Espagnol:3|Histoire:2|Géo:2|ECM:2|Maths:2|Info théorique:2|Sciences:1|EPS:2|Info pratique:1'],
+['TD','Terminale D','Baccalauréat','Terminale C, D','Maths:4|Physique:2|SVT EEHB:4|Chimie théorique:1.5|Anglais:3|ECM:2|Philo:2|Géo:1|Littérature:2|Langue:1|Info théorique:2|EPS:2|SVT pratique:2|Chimie pratique:0.5|Info pratique:1'],
+['TC','Terminale C','Baccalauréat','Terminale C, D','Maths:7|Physique théorique:3|Chimie théorique:1.5|Info théorique:2|Anglais:3|Géo:1|Littérature:2|Langue:1|Philo:2|SVT EEHB:2|ECM:2|EPS:2|Chimie pratique:0.5|Physique pratique:1|Info pratique:1']
+].map(([id,n,lv,g,s])=>{const sub=S(s);return{id,n,lv,g,sub,tot:sub.reduce((a,x)=>a+x[1],0)}});
+let D;try{D=JSON.parse(localStorage.getItem('exd'))}catch{}D=D||{t:'Examen blanc diocésain',e:{}};
+const U={tab:'cl',cid:'3ALL',q:'',so:'s'},save=()=>{try{localStorage.setItem('exd',JSON.stringify(D))}catch{}};
+const L=c=>D.e[c.id]||(D.e[c.id]=[]),r2=x=>Math.round(x*100)/100;
+const men=m=>m>=16?'Très Bien':m>=14?'Bien':m>=12?'Assez Bien':m>=10?'Passable':'Insuffisant';
+const calc=(c,g)=>c.sub.every((_,i)=>typeof g[i]==='number')?r2(c.sub.reduce((t,x,i)=>t+g[i]*x[1],0)/c.tot):null;
+function V(c){const v=L(c).map(s=>{const m=calc(c,s.g);return{s,m,ok:m!==null}});
+ v.forEach(x=>{x.r=x.ok?1+v.filter(o=>o.ok&&o.m>x.m).length:null;x.men=x.ok?men(x.m):'—';x.dec=!x.ok?'NON CLASSÉ':x.m>=10?'ADMIS(E)':'ÉCHOUÉ(E)'});return v}
+function ST(v){const k=v.filter(x=>x.ok),n=k.length,ms=k.map(x=>x.m),adm=k.filter(x=>x.m>=10).length;
+ return{n,adm,nc:v.length-n,avg:n?ms.reduce((a,b)=>a+b)/n:null,max:n?Math.max(...ms):null,min:n?Math.min(...ms):null,pct:n?adm/n:null}}
+const f=x=>x==null?'—':x.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}),p=x=>x==null?'—':(Math.round(x*1000)/10).toLocaleString('fr-FR')+' %';
+const bd=d=>`<span class="bd ${d[0]=='A'?'ok':d[0]=='É'?'ko':'nc'}">${d}</span>`;
+const all=cs=>cs.flatMap(V);
+function vCl(){const c=C.find(x=>x.id===U.cid),v=V(c),s=ST(v);
+ let l=v.filter(x=>(x.s.n+' '+x.s.no).toLowerCase().includes(U.q.toLowerCase()));
+ if(U.so=='r')l.sort((a,b)=>(a.r??1e9)-(b.r??1e9));if(U.so=='n')l.sort((a,b)=>a.s.n.localeCompare(b.s.n));
+ const avg=c.sub.map((x,i)=>{const a=L(c).map(e=>e.g[i]).filter(n=>typeof n=='number');return[x[0],x[1],a.length?a.reduce((q,w)=>q+w)/a.length:null]});
+ return`<div class="chips">${C.map(k=>`<button class="chip ${k.id==U.cid?'on':''}" data-a="cl" data-id="${k.id}">${k.n}<small>${L(k).length}</small></button>`).join('')}</div>
+<div class="kp"><div><b>${s.n}</b><span>Classés</span></div><div><b>${f(s.avg)}</b><span>Moyenne</span></div><div><b>${f(s.max)}</b><span>Max</span></div><div><b>${f(s.min)}</b><span>Min</span></div><div><b>${p(s.pct)}</b><span>Réussite</span></div></div>
+<div class="bar"><input id="q" placeholder="Rechercher nom ou N°" value="${esc(U.q)}"><select id="so"><option value="s">Saisie</option><option value="r" ${U.so=='r'?'selected':''}>Rang</option><option value="n" ${U.so=='n'?'selected':''}>Nom</option></select><button class="pri" data-a="ed">+ Élève</button></div>
+${l.map(x=>`<div class="card" data-a="ed" data-id="${x.s.id}"><div class="nm">${esc(x.s.n)||'(sans nom)'}<small>${x.s.no?'N° '+esc(x.s.no)+' · ':''}${x.s.x=='F'?'Fille':'Garçon'}${x.ok?' · '+x.men:''}</small></div><div class="rg">${x.r?x.r+(x.r==1?'er':'e'):''}</div><div class="mo">${f(x.m)}</div>${bd(x.dec)}</div>`).join('')||'<p class="mu" style="text-align:center;padding:24px">Aucun élève. Touchez « + Élève » pour commencer.</p>'}
+<table class="pt"><tr><th>N°</th><th>Nom et prénom</th><th>Sexe</th><th>Moyenne</th><th>Rang</th><th>Appréciation</th><th>Décision</th></tr>${l.map(x=>`<tr><td>${esc(x.s.no)}</td><td>${esc(x.s.n)}</td><td>${x.s.x}</td><td>${f(x.m)}</td><td>${x.r??'—'}</td><td>${x.men}</td><td>${x.dec}</td></tr>`).join('')}</table>
+<details><summary>Moyennes par matière</summary><div class="sc"><table><tr><th>Matière</th><th>Coef.</th><th>Moyenne</th></tr>${avg.map(a=>`<tr><td>${a[0]}</td><td>${a[1]}</td><td>${f(a[2])}</td></tr>`).join('')}</table></div></details>`}
+function row(l,v,k){const s=ST(v);return`<tr class="${k||''}"><td>${l}</td><td>${s.n}</td><td>${f(s.avg)}</td><td>${f(s.max)}</td><td>${f(s.min)}</td><td>${s.adm}</td><td>${p(s.pct)}</td></tr>`}
+function vRc(){const gs=[...new Set(C.map(c=>c.g))],th='<tr><th>Classe</th><th>Eff.</th><th>Moy.</th><th>Max</th><th>Min</th><th>Admis</th><th>% Réuss.</th></tr>';
+ const t1=gs.map(g=>{const cs=C.filter(c=>c.g==g);return cs.map(c=>row(c.n,V(c))).join('')+row('Cumul '+g,all(cs),'t')}).join('')+row('TOTAL GÉNÉRAL',all(C),'g');
+ const t2=['BEPC','Probatoire','Baccalauréat'].map(l=>row(l,all(C.filter(c=>c.lv==l)),'t')).join('');
+ const sx=(v,s)=>{const t=ST(v.filter(x=>x.s.x==s));return`<td>${t.n}</td><td>${f(t.avg)}</td><td>${p(t.pct)}</td>`};
+ const t3=C.map(c=>{const v=V(c);return`<tr><td>${c.n}</td>${sx(v,'M')}${sx(v,'F')}</tr>`}).join('');const a=all(C);
+ return`<h3>Récapitulatif général — ${esc(D.t)}</h3><div class="sc"><table>${th}${t1}</table></div><h3>Par examen</h3><div class="sc"><table>${th}${t2}</table></div>
+<h3>Statistiques par sexe</h3><div class="sc"><table><tr><th>Classe</th><th>♂ Eff.</th><th>♂ Moy.</th><th>♂ %</th><th>♀ Eff.</th><th>♀ Moy.</th><th>♀ %</th></tr>${t3}<tr class="g"><td>TOTAL</td>${sx(a,'M')}${sx(a,'F')}</tr></table></div>
+<p class="mu">Seuls les élèves dont toutes les notes sont saisies sont classés et comptés dans les statistiques.</p>`}
+function vDn(){return`<div class="dn"><h3>Exporter</h3><button data-a="csv">📄 Fiche de la classe en cours (CSV, ouvre dans Excel)</button><button data-a="csvr">📊 Récapitulatif général (CSV)</button><button data-a="prt">🖨️ Imprimer la vue en cours</button>
+<h3>Sauvegarde</h3><button data-a="bk">💾 Télécharger une sauvegarde (JSON)</button><button data-a="rs">📂 Restaurer une sauvegarde</button><input type="file" id="fi" accept=".json" hidden><button data-a="clr" style="color:var(--ko)">🗑️ Effacer toutes les données</button>
+<h3>Règles de calcul</h3><p class="mu">Moyenne = Σ(note × coefficient) ÷ Σ coefficients, arrondie à 2 décimales. Admis(e) à partir de 10/20. Appréciation : ≥16 Très Bien, ≥14 Bien, ≥12 Assez Bien, ≥10 Passable, sinon Insuffisant. Élève « non classé » si une matière n'est pas notée. Les données restent sur cet appareil : faites régulièrement une sauvegarde.</p></div>`}
+function render(){$('#ti').value=D.t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.id==U.tab));
+ const fo=document.activeElement&&document.activeElement.id=='q';$('#m').innerHTML={cl:vCl,rc:vRc,dn:vDn}[U.tab]();if(fo){const q=$('#q');q.focus();q.setSelectionRange(99,99)}}
+function edit(id){const c=C.find(x=>x.id===U.cid),a=L(c);let s=a.find(x=>x.id==id),nw=!s;s=s||{id:Date.now().toString(36),n:'',x:'M',no:'',g:[]};
+ $('#ov').innerHTML=`<div class="sh"><div class="shh"><b>${nw?'Nouvel élève':'Modifier'} — ${c.n}</b><button data-a="x">✕</button></div>
+<label>Nom et prénom<input id="fn" value="${esc(s.n)}" autocapitalize="characters"></label><div class="row"><label>N° de table<input id="fo" value="${esc(s.no)}"></label><label>Sexe<select id="fx"><option value="M">Garçon</option><option value="F" ${s.x=='F'?'selected':''}>Fille</option></select></label></div>
+<div class="gr">${c.sub.map((x,i)=>`<label>${x[0]} <i>coef. ${x[1]}</i><input data-i="${i}" inputmode="decimal" autocomplete="off" value="${s.g[i]??''}"></label>`).join('')}</div>
+<div class="pv" id="pv"></div><div class="row">${nw?'':'<button class="del" id="dl">Supprimer</button>'}<button class="pri" id="sv">Enregistrer</button></div></div>`;$('#ov').hidden=false;
+ const ins=[...document.querySelectorAll('.gr input')],rd=()=>ins.map(i=>{const t=i.value.trim().replace(',','.'),n=t===''?null:parseFloat(t);const bad=n!==null&&(isNaN(n)||n<0||n>20);i.classList.toggle('bad',bad);return bad?null:n});
+ const pv=()=>{const g=rd(),m=calc(c,g),k=g.filter(x=>x!==null).length;$('#pv').innerHTML=m===null?`${k}/${c.sub.length} matières saisies`:`Moyenne ${f(m)} / 20 — ${men(m)} — ${m>=10?'ADMIS(E)':'ÉCHOUÉ(E)'}`};pv();
+ ins.forEach((i,k)=>{i.oninput=pv;i.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();(ins[k+1]||$('#sv')).focus()}}});
+ $('#sv').onclick=()=>{if(!ins.every(i=>!i.classList.contains('bad')))return alert('Les notes doivent être comprises entre 0 et 20.');
+  Object.assign(s,{n:$('#fn').value.trim().toUpperCase(),no:$('#fo').value.trim(),x:$('#fx').value,g:rd()});if(nw)a.push(s);save();$('#ov').hidden=true;render()};
+ if($('#dl'))$('#dl').onclick=()=>{if(confirm('Supprimer cet élève ?')){D.e[c.id]=a.filter(x=>x!==s);save();$('#ov').hidden=true;render()}};if(nw)$('#fn').focus()}
+const dl=(n,t,m)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click()};
+const csv=r=>'\ufeff'+r.map(x=>x.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+const nf=x=>x==null?'':String(x).replace('.',',');
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,id=t.dataset.id,c=C.find(x=>x.id===U.cid);
+ if(a=='tab'){U.tab=id;render();scrollTo(0,0)}else if(a=='cl'){U.cid=id;render()}else if(a=='ed')edit(id);else if(a=='x')$('#ov').hidden=true;
+ else if(a=='csv')dl(`${c.id}.csv`,csv([['N°','Nom et prénom','Sexe',...c.sub.map(x=>x[0]+' (coef '+x[1]+')'),'Moyenne','Rang','Appréciation','Décision'],...V(c).map(x=>[x.s.no,x.s.n,x.s.x,...c.sub.map((_,i)=>nf(x.s.g[i])),nf(x.m),x.r,x.men,x.dec])]),'text/csv');
+ else if(a=='csvr'){const R=(l,v)=>{const s=ST(v);return[l,s.n,nf(s.avg&&r2(s.avg)),nf(s.max),nf(s.min),s.adm,s.pct==null?'':nf(Math.round(s.pct*1000)/10)]};
+  dl('recapitulatif.csv',csv([['Classe','Effectif','Moyenne','Max','Min','Admis','% Réussite'],...C.map(k=>R(k.n,V(k))),R('TOTAL',all(C))]),'text/csv')}
+ else if(a=='prt')print();else if(a=='bk')dl(`sauvegarde-examen-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(D),'application/json');
+ else if(a=='rs')$('#fi').click();else if(a=='clr'&&confirm('Effacer TOUTES les données de cet appareil ?')&&confirm('Vraiment tout effacer ? Cette action est définitive.')){D={t:D.t,e:{}};save();render()}});
+document.addEventListener('change',e=>{if(e.target.id=='so'){U.so=e.target.value;render()}if(e.target.id=='ti'){D.t=e.target.value;save()}
+ if(e.target.id=='fi'){const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j.e)throw 0;if(confirm('Remplacer les données actuelles par cette sauvegarde ?')){D=j;save();render()}}catch{alert('Fichier de sauvegarde invalide.')}};r.readAsText(e.target.files[0])}});
+document.addEventListener('input',e=>{if(e.target.id=='q'){U.q=e.target.value;render()}});
+$('#ov').addEventListener('click',e=>{if(e.target.id=='ov')e.target.hidden=true});
+let ip;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ip=e;$('#ins').hidden=false});$('#ins').onclick=()=>{ip.prompt();ip=null;$('#ins').hidden=true};
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+render();
+</script></body></html>
