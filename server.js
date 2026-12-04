@@ -589,7 +589,103 @@ app.get('/api/admin/results/:examId/:classId',auth,admin,asyncRoute(async(req,re
 }));
 
 // Automatic admin alerts: first alert exactly 48h before deadline, plus overdue reminders.
-async function checkDeadlines(){try{const r=await q(`SELECT d.*,e.name exam_name,c.name class_name,s.name subject_name,COUNT(ec.id)::int expected,COUNT(g.id) FILTER(WHERE g.status='submitted' AND g.score IS NOT NULL)::int submitted FROM grade_deadlines d JOIN exams e ON e.id=d.exam_id JOIN exam_classes c ON c.id=d.class_id JOIN subjects s ON s.id=d.subject_id LEFT JOIN exam_candidates ec ON ec.exam_id=d.exam_id AND (SELECT class_id FROM candidates WHERE id=ec.candidate_id)=d.class_id LEFT JOIN grades g ON g.exam_id=d.exam_id AND g.candidate_id=ec.candidate_id AND g.subject_id=d.subject_id GROUP BY d.id,e.name,c.name,s.name`);for(const x of r.rows){if(x.submitted>=x.expected)continue;const diff=new Date(x.due_at).getTime()-Date.now();let type=null;if(diff<=48*3600000&&diff>0)type='48H';else if(diff<=0)type='RETARD';if(type){const key=`${type}:${x.id}:${type==='48H'?new Date(x.due_at).toISOString().slice(0,10):Math.floor((Date.now()-new Date(x.due_at).getTime())/86400000)}`;await q('INSERT INTO notification_events(event_key,body) VALUES($1,$2) ON CONFLICT(event_key) DO NOTHING',[key,{type,exam:x.exam_name,class:x.class_name,subject:x.subject_name,dueAt:x.due_at,submitted:x.submitted,expected:x.expected}]);}}}catch(e){console.error('deadline worker:',e.message)}}
+async function checkDeadlines(){
+  try{
+    const r=await q(`
+      SELECT
+        d.*,
+        e.name AS exam_name,
+        c.name AS class_name,
+        s.name AS subject_name,
+
+        COUNT(DISTINCT ec.id)::int AS expected,
+
+        COUNT(DISTINCT ec.id) FILTER(
+          WHERE g.status='submitted'
+            AND g.score IS NOT NULL
+        )::int AS submitted
+
+      FROM grade_deadlines d
+
+      JOIN exams e ON e.id=d.exam_id
+      JOIN exam_classes c ON c.id=d.class_id
+      JOIN subjects s ON s.id=d.subject_id
+
+      LEFT JOIN exam_candidates ec
+        ON ec.exam_id=d.exam_id
+
+      LEFT JOIN candidates ca
+        ON ca.id=ec.candidate_id
+       AND ca.class_id=d.class_id
+
+      LEFT JOIN grades g
+        ON g.exam_id=d.exam_id
+       AND g.candidate_id=ec.candidate_id
+       AND g.subject_id=d.subject_id
+
+      WHERE ca.id IS NOT NULL OR ec.id IS NULL
+
+      GROUP BY
+        d.id,e.name,c.name,s.name
+    `);
+
+    for(const x of r.rows){
+
+      if(x.expected===0||x.submitted>=x.expected)continue;
+
+      const dueTime=new Date(x.due_at).getTime();
+
+      if(!Number.isFinite(dueTime))continue;
+
+      const now=Date.now();
+      const diff=dueTime-now;
+
+      let type=null;
+
+      if(diff<=48*60*60*1000&&diff>0){
+        type='48H';
+      }else if(diff<=0){
+        type='RETARD';
+      }
+
+      if(!type)continue;
+
+      // La clé contient l'échéance exacte.
+      // Une modification de date ou d'heure
+      // permet donc de créer une nouvelle alerte.
+      const dueKey=new Date(x.due_at).toISOString();
+
+      let key;
+
+      if(type==='48H'){
+        key=`48H:${x.id}:${dueKey}`;
+      }else{
+        const daysLate=Math.floor((now-dueTime)/86400000);
+        key=`RETARD:${x.id}:${dueKey}:${daysLate}`;
+      }
+
+      const body={
+        type,
+        exam:x.exam_name,
+        class:x.class_name,
+        subject:x.subject_name,
+        dueAt:x.due_at,
+        submitted:x.submitted,
+        expected:x.expected
+      };
+
+      await q(
+        `INSERT INTO notification_events(event_key,body)
+         VALUES($1,$2)
+         ON CONFLICT(event_key) DO NOTHING`,
+        [key,body]
+      );
+    }
+
+  }catch(e){
+    console.error('deadline worker:',e.message);
+  }
+}
 app.post('/api/admin/notifications/:id/read',auth,admin,asyncRoute(async(req,res)=>{await q('UPDATE notification_events SET read_at=now() WHERE id=$1',[req.params.id]);res.json({read:true})}));
 app.get('/api/admin/comments/:examId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT cm.*,u.full_name author,c.full_name candidate FROM comments cm LEFT JOIN users u ON u.id=cm.author_id LEFT JOIN candidates c ON c.id=cm.candidate_id WHERE cm.exam_id=$1 ORDER BY cm.created_at DESC`,[req.params.examId]);res.json(r.rows)}));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
