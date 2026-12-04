@@ -349,7 +349,158 @@ app.get('/api/admin/exam-summary/:examId',auth,admin,asyncRoute(async(req,res)=>
  const bySeries=new Map();for(const c of perClass){const k=c.examLevel+' · '+c.series;if(!bySeries.has(k))bySeries.set(k,{examLevel:c.examLevel,series:c.series,total:0,classified:0,unclassified:0,admitted:0,weightedSum:0});const x=bySeries.get(k);x.total+=c.total;x.classified+=c.classified;x.unclassified+=c.unclassified;x.admitted+=c.admitted;if(c.average!==null)x.weightedSum+=c.average*c.classified;}
  const series=[...bySeries.values()].map(x=>({...x,average:x.classified?round2(x.weightedSum/x.classified):null}));res.json({classes:perClass,series});
 }));
-app.get('/api/admin/results/:examId/:classId',auth,admin,asyncRoute(async(req,res)=>{const {examId,classId}=req.params;const subs=(await q('SELECT id,name,coefficient FROM subjects WHERE class_id=$1 AND active=true ORDER BY name',[classId])).rows;const rows=(await q(`SELECT c.id,c.full_name,c.gender,c.identity_number,ec.table_number,s.id subject_id,g.score FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id CROSS JOIN subjects s LEFT JOIN grades g ON g.exam_id=ec.exam_id AND g.candidate_id=c.id AND g.subject_id=s.id WHERE ec.exam_id=$1 AND c.class_id=$2 AND s.class_id=$2 AND s.active=true ORDER BY c.full_name,s.name`,[examId,classId])).rows;const map=new Map();for(const r of rows){if(!map.has(r.id))map.set(r.id,{id:r.id,name:r.full_name,gender:r.gender,tableNumber:r.table_number,identityNumber:r.identity_number,grades:{}});map.get(r.id).grades[r.subject_id]=r.score===null?null:Number(r.score)}const candidates=[...map.values()].map(c=>{const complete=subs.every(s=>c.grades[s.id]!==null&&c.grades[s.id]!==undefined);const avg=complete?round2(subs.reduce((a,s)=>a+c.grades[s.id]*Number(s.coefficient),0)/subs.reduce((a,s)=>a+Number(s.coefficient),0)):null;return{...c,average:avg,decision:avg===null?'NON CLASSÉ':avg>=10?'ADMIS(E)':'ÉCHOUÉ(E)',appreciation:avg===null?'—':avg>=16?'Très Bien':avg>=14?'Bien':avg>=12?'Assez Bien':avg>=10?'Passable':'Insuffisant',missingSubjects:subs.filter(s=>c.grades[s.id]===null||c.grades[s.id]===undefined).map(s=>s.name)}});const ranked=candidates.filter(c=>c.average!==null).sort((a,b)=>b.average-a.average);let last=null,rank=0;ranked.forEach((c,i)=>{if(c.average!==last)rank=i+1;c.rank=rank;last=c.average});const stats={total:candidates.length,classified:ranked.length,unclassified:candidates.length-ranked.length,admitted:ranked.filter(c=>c.average>=10).length,average:ranked.length?round2(ranked.reduce((a,c)=>a+c.average,0)/ranked.length):null,subjects:subs.map(s=>{const v=candidates.map(c=>c.grades[s.id]).filter(n=>n!==null&&n!==undefined);return{id:s.id,name:s.name,coefficient:Number(s.coefficient),count:v.length,average:v.length?round2(v.reduce((a,b)=>a+b,0)/v.length):null,max:v.length?Math.max(...v):null,min:v.length?Math.min(...v):null}})};res.json({subjects:subs.map(s=>({...s,coefficient:Number(s.coefficient)})),candidates,stats})}));
+app.get('/api/admin/results/:examId/:classId',auth,admin,asyncRoute(async(req,res)=>{
+  const {examId,classId}=req.params;
+
+  const subs=(await q(
+    `SELECT id,name,coefficient
+     FROM subjects
+     WHERE class_id=$1 AND active=true
+     ORDER BY name`,
+    [classId]
+  )).rows;
+
+  const rows=(await q(
+    `SELECT
+       c.id,
+       c.full_name,
+       c.gender,
+       c.identity_number,
+       ec.table_number,
+       s.id AS subject_id,
+       g.score
+     FROM exam_candidates ec
+     JOIN candidates c ON c.id=ec.candidate_id
+     CROSS JOIN subjects s
+     LEFT JOIN grades g
+       ON g.exam_id=ec.exam_id
+      AND g.candidate_id=c.id
+      AND g.subject_id=s.id
+      AND g.status='submitted'
+      AND g.score IS NOT NULL
+     WHERE ec.exam_id=$1
+       AND c.class_id=$2
+       AND s.class_id=$2
+       AND s.active=true
+     ORDER BY c.full_name,s.name`,
+    [examId,classId]
+  )).rows;
+
+  const map=new Map();
+
+  for(const r of rows){
+    if(!map.has(r.id)){
+      map.set(r.id,{
+        id:r.id,
+        name:r.full_name,
+        gender:r.gender,
+        tableNumber:r.table_number,
+        identityNumber:r.identity_number,
+        grades:{}
+      });
+    }
+
+    map.get(r.id).grades[r.subject_id]=
+      r.score===null?null:Number(r.score);
+  }
+
+  const candidates=[...map.values()].map(c=>{
+    const complete=subs.every(s=>
+      c.grades[s.id]!==null&&
+      c.grades[s.id]!==undefined
+    );
+
+    const totalCoefficient=subs.reduce(
+      (a,s)=>a+Number(s.coefficient),0
+    );
+
+    const avg=complete&&totalCoefficient>0
+      ?round2(
+        subs.reduce(
+          (a,s)=>a+c.grades[s.id]*Number(s.coefficient),0
+        )/totalCoefficient
+      )
+      :null;
+
+    return{
+      ...c,
+      average:avg,
+      decision:avg===null
+        ?'NON CLASSÉ'
+        :avg>=10?'ADMIS(E)':'ÉCHOUÉ(E)',
+      appreciation:avg===null
+        ?'—'
+        :avg>=16?'Très Bien'
+        :avg>=14?'Bien'
+        :avg>=12?'Assez Bien'
+        :avg>=10?'Passable'
+        :'Insuffisant',
+      missingSubjects:subs
+        .filter(s=>
+          c.grades[s.id]===null||
+          c.grades[s.id]===undefined
+        )
+        .map(s=>s.name)
+    };
+  });
+
+  // Seuls les candidats ayant toutes les notes soumises
+  // participent au classement général.
+  const ranked=candidates
+    .filter(c=>c.average!==null)
+    .sort((a,b)=>b.average-a.average);
+
+  let last=null;
+  let rank=0;
+
+  ranked.forEach((c,i)=>{
+    if(c.average!==last)rank=i+1;
+    c.rank=rank;
+    last=c.average;
+  });
+
+  // Les moyennes par matière utilisent toutes les notes
+  // soumises disponibles, même pour les non-classés.
+  const subjectStats=subs.map(s=>{
+    const values=candidates
+      .map(c=>c.grades[s.id])
+      .filter(n=>n!==null&&n!==undefined);
+
+    return{
+      id:s.id,
+      name:s.name,
+      coefficient:Number(s.coefficient),
+      count:values.length,
+      average:values.length
+        ?round2(values.reduce((a,b)=>a+b,0)/values.length)
+        :null,
+      max:values.length?Math.max(...values):null,
+      min:values.length?Math.min(...values):null
+    };
+  });
+
+  const stats={
+    total:candidates.length,
+    classified:ranked.length,
+    unclassified:candidates.length-ranked.length,
+    admitted:ranked.filter(c=>c.average>=10).length,
+    average:ranked.length
+      ?round2(
+        ranked.reduce((a,c)=>a+c.average,0)/ranked.length
+      )
+      :null,
+    subjects:subjectStats
+  };
+
+  res.json({
+    subjects:subs.map(s=>({
+      ...s,
+      coefficient:Number(s.coefficient)
+    })),
+    candidates,
+    stats
+  });
+}));
 
 // Automatic admin alerts: first alert exactly 48h before deadline, plus overdue reminders.
 async function checkDeadlines(){try{const r=await q(`SELECT d.*,e.name exam_name,c.name class_name,s.name subject_name,COUNT(ec.id)::int expected,COUNT(g.id) FILTER(WHERE g.status='submitted' AND g.score IS NOT NULL)::int submitted FROM grade_deadlines d JOIN exams e ON e.id=d.exam_id JOIN exam_classes c ON c.id=d.class_id JOIN subjects s ON s.id=d.subject_id LEFT JOIN exam_candidates ec ON ec.exam_id=d.exam_id AND (SELECT class_id FROM candidates WHERE id=ec.candidate_id)=d.class_id LEFT JOIN grades g ON g.exam_id=d.exam_id AND g.candidate_id=ec.candidate_id AND g.subject_id=d.subject_id GROUP BY d.id,e.name,c.name,s.name`);for(const x of r.rows){if(x.submitted>=x.expected)continue;const diff=new Date(x.due_at).getTime()-Date.now();let type=null;if(diff<=48*3600000&&diff>0)type='48H';else if(diff<=0)type='RETARD';if(type){const key=`${type}:${x.id}:${type==='48H'?new Date(x.due_at).toISOString().slice(0,10):Math.floor((Date.now()-new Date(x.due_at).getTime())/86400000)}`;await q('INSERT INTO notification_events(event_key,body) VALUES($1,$2) ON CONFLICT(event_key) DO NOTHING',[key,{type,exam:x.exam_name,class:x.class_name,subject:x.subject_name,dueAt:x.due_at,submitted:x.submitted,expected:x.expected}]);}}}catch(e){console.error('deadline worker:',e.message)}}
