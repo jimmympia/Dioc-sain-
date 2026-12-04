@@ -96,8 +96,244 @@ app.get('/api/logo',asyncRoute(async(req,res)=>{const r=await q("SELECT value FR
 
 app.get('/api/teacher/work',auth,asyncRoute(async(req,res)=>{if(req.user.role!=='teacher')return fail(res,403,'Espace enseignant uniquement.');const r=await q(`SELECT a.exam_id,e.name exam_name,a.class_id,c.name class_name,a.subject_id,s.name subject_name,s.coefficient,d.due_at FROM teacher_assignments a JOIN exams e ON e.id=a.exam_id JOIN exam_classes c ON c.id=a.class_id JOIN subjects s ON s.id=a.subject_id LEFT JOIN grade_deadlines d ON d.exam_id=a.exam_id AND d.class_id=a.class_id AND d.subject_id=a.subject_id WHERE a.teacher_id=$1 AND e.active=true ORDER BY e.created_at DESC,c.name,s.name`,[req.user.id]);res.json(r.rows)}));
 app.get('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(req,res)=>{if(req.user.role!=='teacher')return fail(res,403,'Espace enseignant uniquement.');const a=await q('SELECT 1 FROM teacher_assignments WHERE teacher_id=$1 AND exam_id=$2 AND class_id=$3 AND subject_id=$4',[req.user.id,req.params.examId,req.params.classId,req.params.subjectId]);if(!a.rowCount)return fail(res,403,'Matière non attribuée.');const r=await q(`SELECT ec.table_number,COALESCE(g.score::text,'') score,COALESCE(g.status,'draft') status FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id LEFT JOIN grades g ON g.exam_id=ec.exam_id AND g.candidate_id=c.id AND g.subject_id=$3 WHERE ec.exam_id=$1 AND c.class_id=$2 ORDER BY ec.table_number`,[req.params.examId,req.params.classId,req.params.subjectId]);res.json(r.rows)}));
-app.put('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(req,res)=>{if(req.user.role!=='teacher')return fail(res,403,'Espace enseignant uniquement.');const {examId,classId,subjectId}=req.params;const a=await q('SELECT 1 FROM teacher_assignments WHERE teacher_id=$1 AND exam_id=$2 AND class_id=$3 AND subject_id=$4',[req.user.id,examId,classId,subjectId]);if(!a.rowCount)return fail(res,403,'Matière non attribuée.');const due=await q('SELECT due_at FROM grade_deadlines WHERE exam_id=$1 AND class_id=$2 AND subject_id=$3',[examId,classId,subjectId]);if(due.rowCount&&Date.now()>new Date(due.rows[0].due_at).getTime())return fail(res,423,'Délai dépassé. Contactez l’administrateur.');const entries=req.body.grades;if(!Array.isArray(entries))return fail(res,400,'Liste des notes invalide.');const client=await pool.connect();try{await client.query('BEGIN');for(const entry of entries){const score=entry.score===''||entry.score===null?null:Number(String(entry.score).replace(',','.'));if(score!==null&&(!Number.isFinite(score)||score<0||score>20))throw Error('Chaque note doit être comprise entre 0 et 20.');const c=await client.query('SELECT ec.candidate_id FROM exam_candidates ec JOIN candidates ca ON ca.id=ec.candidate_id WHERE ec.exam_id=$1 AND ca.class_id=$2 AND ec.table_number=$3',[examId,classId,String(entry.tableNumber).padStart(4,'0')]);if(!c.rowCount)throw Error('Numéro de table inconnu.');const cand=c.rows[0].candidate_id;const old=await client.query("SELECT status FROM grades WHERE exam_id=$1 AND candidate_id=$2 AND subject_id=$3",[examId,cand,subjectId]);if(old.rows[0]?.status==='submitted')throw Error('Une note déjà soumise est verrouillée.');await client.query(`INSERT INTO grades(exam_id,candidate_id,subject_id,score,status,teacher_id) VALUES($1,$2,$3,$4,'draft',$5) ON CONFLICT(exam_id,candidate_id,subject_id) DO UPDATE SET score=EXCLUDED.score,teacher_id=EXCLUDED.teacher_id,updated_at=now() WHERE grades.status='draft'`,[examId,cand,subjectId,score,req.user.id]);}await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');return fail(res,400,e.message)}finally{client.release()}await audit(req.user,'teacher_grades_saved',{examId,classId,subjectId,count:entries.length});res.json({saved:entries.length})}));
-app.post('/api/teacher/submit/:examId/:classId/:subjectId',auth,asyncRoute(async(req,res)=>{if(req.user.role!=='teacher')return fail(res,403,'Espace enseignant uniquement.');const {examId,classId,subjectId}=req.params;const a=await q('SELECT 1 FROM teacher_assignments WHERE teacher_id=$1 AND exam_id=$2 AND class_id=$3 AND subject_id=$4',[req.user.id,examId,classId,subjectId]);if(!a.rowCount)return fail(res,403,'Matière non attribuée.');const missing=await q(`SELECT count(*)::int n FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id LEFT JOIN grades g ON g.exam_id=ec.exam_id AND g.candidate_id=c.id AND g.subject_id=$3 WHERE ec.exam_id=$1 AND c.class_id=$2 AND (g.score IS NULL OR g.status='submitted')`,[examId,classId,subjectId]);if(missing.rows[0].n>0)return fail(res,409,`${missing.rows[0].n} note(s) manquante(s) ou déjà soumise(s). Vérifiez la saisie.`);await q("UPDATE grades SET status='submitted',submitted_at=now(),updated_at=now() WHERE exam_id=$1 AND subject_id=$2 AND candidate_id IN (SELECT candidate_id FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id WHERE ec.exam_id=$1 AND c.class_id=$3) AND teacher_id=$4 AND status='draft'",[examId,subjectId,classId,req.user.id]);await audit(req.user,'teacher_grades_submitted',{examId,classId,subjectId});res.json({submitted:true})}));
+app.put('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(req,res)=>{
+  if(req.user.role!=='teacher')return fail(res,403,'Espace enseignant uniquement.');
+
+  const {examId,classId,subjectId}=req.params;
+  const entries=req.body.grades;
+
+  if(!Array.isArray(entries))return fail(res,400,'Liste des notes invalide.');
+
+  const seen=new Set();
+
+  for(const entry of entries){
+    const raw=String(entry.tableNumber??'').trim();
+
+    if(!/^\d{1,4}$/.test(raw))return fail(res,400,'Numéro de table invalide.');
+
+    const tableNumber=raw.padStart(4,'0');
+
+    if(seen.has(tableNumber))return fail(res,400,'Un même numéro de table apparaît plusieurs fois.');
+    seen.add(tableNumber);
+
+    const score=entry.score===''||entry.score===null?null:Number(String(entry.score).replace(',','.'));
+
+    if(score!==null&&(!Number.isFinite(score)||score<0||score>20)){
+      return fail(res,400,'Chaque note doit être comprise entre 0 et 20.');
+    }
+  }
+
+  const client=await pool.connect();
+
+  try{
+    await client.query('BEGIN');
+
+    const assignment=await client.query(
+      `SELECT id FROM teacher_assignments
+       WHERE teacher_id=$1 AND exam_id=$2 AND class_id=$3 AND subject_id=$4
+       FOR UPDATE`,
+      [req.user.id,examId,classId,subjectId]
+    );
+
+    if(!assignment.rowCount){
+      await client.query('ROLLBACK');
+      return fail(res,403,'Matière non attribuée.');
+    }
+
+    const deadline=await client.query(
+      `SELECT due_at FROM grade_deadlines
+       WHERE exam_id=$1 AND class_id=$2 AND subject_id=$3`,
+      [examId,classId,subjectId]
+    );
+
+    if(deadline.rowCount&&Date.now()>new Date(deadline.rows[0].due_at).getTime()){
+      await client.query('ROLLBACK');
+      return fail(res,423,'Délai dépassé. Les notes ne peuvent plus être modifiées.');
+    }
+
+    for(const entry of entries){
+      const tableNumber=String(entry.tableNumber).trim().padStart(4,'0');
+      const score=entry.score===''||entry.score===null
+        ?null
+        :Number(String(entry.score).replace(',','.'));
+
+      const candidate=await client.query(
+        `SELECT ec.candidate_id
+         FROM exam_candidates ec
+         JOIN candidates ca ON ca.id=ec.candidate_id
+         WHERE ec.exam_id=$1 AND ca.class_id=$2 AND ec.table_number=$3`,
+        [examId,classId,tableNumber]
+      );
+
+      if(!candidate.rowCount){
+        throw Object.assign(new Error('Numéro de table inconnu.'),{status:400});
+      }
+
+      const candidateId=candidate.rows[0].candidate_id;
+
+      const old=await client.query(
+        `SELECT status FROM grades
+         WHERE exam_id=$1 AND candidate_id=$2 AND subject_id=$3
+         FOR UPDATE`,
+        [examId,candidateId,subjectId]
+      );
+
+      if(old.rows[0]?.status==='submitted'){
+        throw Object.assign(new Error('Une note déjà soumise est verrouillée.'),{status:409});
+      }
+
+      await client.query(
+        `INSERT INTO grades
+         (exam_id,candidate_id,subject_id,score,status,teacher_id)
+         VALUES($1,$2,$3,$4,'draft',$5)
+         ON CONFLICT(exam_id,candidate_id,subject_id)
+         DO UPDATE SET
+           score=EXCLUDED.score,
+           teacher_id=EXCLUDED.teacher_id,
+           updated_at=now()
+         WHERE grades.status='draft'`,
+        [examId,candidateId,subjectId,score,req.user.id]
+      );
+    }
+
+    await client.query('COMMIT');
+
+  }catch(e){
+    await client.query('ROLLBACK');
+    if(e.status)return fail(res,e.status,e.message);
+    console.error('Erreur enregistrement notes:',e);
+    return fail(res,500,'Erreur lors de l’enregistrement des notes.');
+  }finally{
+    client.release();
+  }
+
+  await audit(req.user,'teacher_grades_saved',{
+    examId,classId,subjectId,count:entries.length
+  });
+
+  res.json({saved:entries.length});
+}));
+app.post('/api/teacher/submit/:examId/:classId/:subjectId',auth,asyncRoute(async(req,res)=>{
+  if(req.user.role!=='teacher')return fail(res,403,'Espace enseignant uniquement.');
+
+  const {examId,classId,subjectId}=req.params;
+  const client=await pool.connect();
+
+  try{
+    await client.query('BEGIN');
+
+    // Verrouille l'affectation pour empêcher une saisie
+    // concurrente pendant la soumission.
+    const assignment=await client.query(
+      `SELECT id FROM teacher_assignments
+       WHERE teacher_id=$1 AND exam_id=$2 AND class_id=$3 AND subject_id=$4
+       FOR UPDATE`,
+      [req.user.id,examId,classId,subjectId]
+    );
+
+    if(!assignment.rowCount){
+      await client.query('ROLLBACK');
+      return fail(res,403,'Matière non attribuée.');
+    }
+
+    const deadline=await client.query(
+      `SELECT due_at FROM grade_deadlines
+       WHERE exam_id=$1 AND class_id=$2 AND subject_id=$3`,
+      [examId,classId,subjectId]
+    );
+
+    const dueAt=deadline.rowCount?deadline.rows[0].due_at:null;
+    const afterDeadline=dueAt!==null&&Date.now()>new Date(dueAt).getTime();
+
+    const expected=await client.query(
+      `SELECT COUNT(*)::int AS total
+       FROM exam_candidates ec
+       JOIN candidates c ON c.id=ec.candidate_id
+       WHERE ec.exam_id=$1 AND c.class_id=$2`,
+      [examId,classId]
+    );
+
+    if(expected.rows[0].total===0){
+      await client.query('ROLLBACK');
+      return fail(res,409,'Aucun candidat inscrit dans cette classe pour cet examen.');
+    }
+
+    const missing=await client.query(
+      `SELECT COUNT(*)::int AS total
+       FROM exam_candidates ec
+       JOIN candidates c ON c.id=ec.candidate_id
+       LEFT JOIN grades g
+         ON g.exam_id=ec.exam_id
+        AND g.candidate_id=c.id
+        AND g.subject_id=$3
+       WHERE ec.exam_id=$1
+         AND c.class_id=$2
+         AND (
+           g.id IS NULL
+           OR g.score IS NULL
+           OR (
+             $4::boolean=true
+             AND g.status<>'submitted'
+             AND g.updated_at>$5::timestamptz
+           )
+         )`,
+      [examId,classId,subjectId,afterDeadline,dueAt]
+    );
+
+    if(missing.rows[0].total>0){
+      await client.query('ROLLBACK');
+
+      if(afterDeadline){
+        return fail(
+          res,
+          409,
+          `${missing.rows[0].total} note(s) manquante(s) ou enregistrée(s) après l'échéance. La soumission est refusée.`
+        );
+      }
+
+      return fail(
+        res,
+        409,
+        `${missing.rows[0].total} note(s) manquante(s). Complétez la saisie avant de soumettre.`
+      );
+    }
+
+    await client.query(
+      `UPDATE grades
+       SET status='submitted',
+           submitted_at=now(),
+           updated_at=now()
+       WHERE exam_id=$1
+         AND subject_id=$2
+         AND candidate_id IN (
+           SELECT ec.candidate_id
+           FROM exam_candidates ec
+           JOIN candidates c ON c.id=ec.candidate_id
+           WHERE ec.exam_id=$1 AND c.class_id=$3
+         )
+         AND teacher_id=$4
+         AND status='draft'`,
+      [examId,subjectId,classId,req.user.id]
+    );
+
+    await client.query('COMMIT');
+
+  }catch(e){
+    await client.query('ROLLBACK');
+
+    console.error('Erreur soumission des notes:',e);
+    return fail(res,500,'Erreur lors de la soumission des notes.');
+
+  }finally{
+    client.release();
+  }
+
+  await audit(req.user,'teacher_grades_submitted',{
+    examId,classId,subjectId
+  });
+
+  res.json({submitted:true});
+}));
 
 function round2(n){return Math.round((n+Number.EPSILON)*100)/100}
 app.get('/api/admin/exam-summary/:examId',auth,admin,asyncRoute(async(req,res)=>{
