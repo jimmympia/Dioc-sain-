@@ -55,8 +55,39 @@ async function migrate(){
  await q(`CREATE UNIQUE INDEX IF NOT EXISTS users_full_name_ci_unique ON users (lower(full_name))`);
  await q(`CREATE UNIQUE INDEX IF NOT EXISTS teacher_assignment_one_owner ON teacher_assignments(exam_id,class_id,subject_id)`);
  for(const [code,name,level,series,subText] of CLASS_SEED){
-  const cr=await q(`INSERT INTO exam_classes(code,name,exam_level,series) VALUES($1,$2,$3,$4) ON CONFLICT(code) DO UPDATE SET name=EXCLUDED.name,exam_level=EXCLUDED.exam_level,series=EXCLUDED.series RETURNING id`,[code,name,level,series]);
-  for(const item of subText.split('|')){const i=item.lastIndexOf(':');await q(`INSERT INTO subjects(class_id,name,coefficient) VALUES($1,$2,$3) ON CONFLICT(class_id,name) DO UPDATE SET coefficient=EXCLUDED.coefficient`,[cr.rows[0].id,item.slice(0,i),Number(item.slice(i+1))]);}
+  const cr=await q(
+  `INSERT INTO exam_classes(code,name,exam_level,series)
+   VALUES($1,$2,$3,$4)
+   ON CONFLICT(code) DO NOTHING
+   RETURNING id`,
+  [code,name,level,series]
+);
+
+let classId=cr.rows[0]?.id;
+
+if(!classId){
+  const existing=await q(
+    'SELECT id FROM exam_classes WHERE code=$1',
+    [code]
+  );
+
+  if(!existing.rowCount){
+    throw Error(`Classe introuvable après migration : ${code}`);
+  }
+
+  classId=existing.rows[0].id;
+}
+
+for(const item of subText.split('|')){
+  const i=item.lastIndexOf(':');
+
+  await q(
+    `INSERT INTO subjects(class_id,name,coefficient)
+     VALUES($1,$2,$3)
+     ON CONFLICT(class_id,name) DO NOTHING`,
+    [classId,item.slice(0,i),Number(item.slice(i+1))]
+  );
+}
  }
  if(process.env.ADMIN_NAME&&process.env.ADMIN_PASSWORD){const hash=await bcrypt.hash(process.env.ADMIN_PASSWORD,12);await q(`INSERT INTO users(full_name,username,password_hash,role) VALUES($1,'admin',$2,'admin') ON CONFLICT(username) DO NOTHING`,[process.env.ADMIN_NAME,hash]);}
 }
