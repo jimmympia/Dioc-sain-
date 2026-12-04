@@ -87,8 +87,94 @@ app.post('/api/admin/exams',auth,admin,asyncRoute(async(req,res)=>{const {name,s
 app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{const {examId,classId,candidates}=req.body;if(!examId||!classId||!Array.isArray(candidates)||!candidates.length)return fail(res,400,'Examen, classe et liste de candidats requis.');const client=await pool.connect();let added=0;try{await client.query('BEGIN');for(const c of candidates){const full=String(c.fullName||'').trim();if(!full)continue;const cr=await client.query('INSERT INTO candidates(class_id,full_name,gender,identity_number) VALUES($1,$2,$3,$4) RETURNING id',[classId,full,['M','F'].includes(c.gender)?c.gender:null,c.identityNumber||null]);let no;for(let tries=0;tries<100;tries++){no=String(crypto.randomInt(0,10000)).padStart(4,'0');const chk=await client.query('SELECT 1 FROM exam_candidates WHERE exam_id=$1 AND table_number=$2',[examId,no]);if(!chk.rowCount)break;no=null;}if(no===null)throw Error('Impossible de générer un numéro de table unique.');await client.query('INSERT INTO exam_candidates(exam_id,candidate_id,table_number) VALUES($1,$2,$3)',[examId,cr.rows[0].id,no]);added++;}await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}await audit(req.user,'candidates_imported',{examId,classId,added});res.status(201).json({added})}));
 app.get('/api/admin/candidates/:examId/:classId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT c.id,c.full_name,c.identity_number,c.gender,ec.table_number FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id WHERE ec.exam_id=$1 AND c.class_id=$2 ORDER BY c.full_name`,[req.params.examId,req.params.classId]);res.json(r.rows)}));
 app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{const {teacherId,examId,classId,subjectId}=req.body;const r=await q('INSERT INTO teacher_assignments(teacher_id,exam_id,class_id,subject_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING *',[teacherId,examId,classId,subjectId]);res.status(201).json(r.rows[0]||{alreadyAssigned:true})}));
-app.post('/api/admin/deadlines',auth,admin,asyncRoute(async(req,res)=>{const {examId,classId,subjectId,dueAt}=req.body;if(!dueAt||!Number.isFinite(Date.parse(dueAt)))return fail(res,400,'Date limite invalide.');const r=await q(`INSERT INTO grade_deadlines(exam_id,class_id,subject_id,due_at) VALUES($1,$2,$3,$4) ON CONFLICT(exam_id,class_id,subject_id) DO UPDATE SET due_at=EXCLUDED.due_at RETURNING *`,[examId,classId,subjectId,dueAt]);await audit(req.user,'deadline_set',r.rows[0]);res.json(r.rows[0])}));
-app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT u.id teacher_id,u.full_name teacher_name,c.id class_id,c.name class_name,s.id subject_id,s.name subject_name,d.due_at,COUNT(ec.id)::int expected,COUNT(g.id) FILTER(WHERE g.status='submitted' AND g.score IS NOT NULL)::int submitted,COUNT(g.id) FILTER(WHERE g.score IS NOT NULL)::int entered,CASE WHEN COUNT(ec.id)=0 THEN 'AUCUN CANDIDAT' WHEN COUNT(g.id) FILTER(WHERE g.status='submitted' AND g.score IS NOT NULL)=COUNT(ec.id) THEN 'SOUMIS' WHEN COUNT(g.id) FILTER(WHERE g.score IS NOT NULL)=0 THEN 'NON COMMENCÉ' ELSE 'PARTIEL' END status FROM teacher_assignments a JOIN users u ON u.id=a.teacher_id JOIN exam_classes c ON c.id=a.class_id JOIN subjects s ON s.id=a.subject_id LEFT JOIN grade_deadlines d ON d.exam_id=a.exam_id AND d.class_id=a.class_id AND d.subject_id=a.subject_id LEFT JOIN exam_candidates ec ON ec.exam_id=a.exam_id AND (SELECT class_id FROM candidates WHERE id=ec.candidate_id)=a.class_id LEFT JOIN grades g ON g.exam_id=a.exam_id AND g.candidate_id=ec.candidate_id AND g.subject_id=a.subject_id WHERE a.exam_id=$1 GROUP BY u.id,u.full_name,c.id,c.name,s.id,s.name,d.due_at ORDER BY u.full_name,c.name,s.name`,[req.params.examId]);res.json(r.rows)}));
+app.post('/api/admin/deadlines',auth,admin,asyncRoute(async(req,res)=>{const {examId,classId,subjectId,dueAt}=req.body;if(!dueAt||!Number.isFinite(Date.parse(dueAt)))return fail(res,400,'Date limite invalide.');const r=await q(`INSERT INTO grade_deadlines(exam_id,class_id,subject_id,due_at) VALUES($1,$2,$3,$4) ON CONFLICT(exam_id,class_id,subject_id) DO UPDATE SET due_at=EXCLUDED.due_at RETURNING *`,[examId,classId,subjectId,dueAt]);await audit(req.user,'deadline_set',r.rows[0]);res.json(r.rows[0])}
+                                                      app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res)=>{
+  const r=await q(`
+    SELECT
+      u.id teacher_id,
+      u.full_name teacher_name,
+      c.id class_id,
+      c.name class_name,
+      s.id subject_id,
+      s.name subject_name,
+      d.due_at,
+
+      COUNT(DISTINCT ec.id)::int AS expected,
+
+      COUNT(DISTINCT ec.id) FILTER(
+        WHERE g.status='submitted'
+          AND g.score IS NOT NULL
+      )::int AS submitted,
+
+      COUNT(DISTINCT ec.id) FILTER(
+        WHERE g.score IS NOT NULL
+      )::int AS entered,
+
+      CASE
+        WHEN COUNT(DISTINCT ec.id)=0
+          THEN 'AUCUN CANDIDAT'
+
+        WHEN COUNT(DISTINCT ec.id) FILTER(
+          WHERE g.status='submitted'
+            AND g.score IS NOT NULL
+        )=COUNT(DISTINCT ec.id)
+          THEN 'SOUMIS'
+
+        WHEN COUNT(DISTINCT ec.id) FILTER(
+          WHERE g.status='submitted'
+            AND g.score IS NOT NULL
+        )>0
+          THEN 'PARTIELLEMENT SOUMIS'
+
+        WHEN COUNT(DISTINCT ec.id) FILTER(
+          WHERE g.score IS NOT NULL
+        )=COUNT(DISTINCT ec.id)
+          THEN 'À SOUMETTRE'
+
+        WHEN COUNT(DISTINCT ec.id) FILTER(
+          WHERE g.score IS NOT NULL
+        )=0
+          THEN 'NON COMMENCÉ'
+
+        ELSE 'SAISIE PARTIELLE'
+      END AS status
+
+    FROM teacher_assignments a
+    JOIN users u ON u.id=a.teacher_id
+    JOIN exam_classes c ON c.id=a.class_id
+    JOIN subjects s ON s.id=a.subject_id
+
+    LEFT JOIN grade_deadlines d
+      ON d.exam_id=a.exam_id
+     AND d.class_id=a.class_id
+     AND d.subject_id=a.subject_id
+
+    LEFT JOIN exam_candidates ec
+      ON ec.exam_id=a.exam_id
+     AND (
+       SELECT class_id
+       FROM candidates
+       WHERE id=ec.candidate_id
+     )=a.class_id
+
+    LEFT JOIN grades g
+      ON g.exam_id=a.exam_id
+     AND g.candidate_id=ec.candidate_id
+     AND g.subject_id=a.subject_id
+
+    WHERE a.exam_id=$1
+
+    GROUP BY
+      u.id,u.full_name,
+      c.id,c.name,
+      s.id,s.name,
+      d.due_at
+
+    ORDER BY u.full_name,c.name,s.name
+  `,[req.params.examId]);
+
+  res.json(r.rows);
+}));
 app.post('/api/admin/grades/:id/edit',auth,admin,asyncRoute(async(req,res)=>{const score=Number(req.body.score);if(!Number.isFinite(score)||score<0||score>20)return fail(res,400,'La note doit être comprise entre 0 et 20.');const r=await q('UPDATE grades SET score=$1,updated_at=now() WHERE id=$2 RETURNING *',[score,req.params.id]);if(!r.rowCount)return fail(res,404,'Note introuvable.');await audit(req.user,'admin_grade_edit',r.rows[0]);res.json(r.rows[0])}));
 app.post('/api/admin/comments',auth,admin,asyncRoute(async(req,res)=>{const {examId,candidateId,classId,body,visibility='admin',kind='remarque'}=req.body;if(!body?.trim())return fail(res,400,'Commentaire vide.');const r=await q('INSERT INTO comments(exam_id,candidate_id,class_id,author_id,kind,body,visibility) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[examId||null,candidateId||null,classId||null,req.user.id,kind,body.trim(),visibility]);res.status(201).json(r.rows[0])}));
 app.post('/api/admin/logo',auth,admin,asyncRoute(async(req,res)=>{const {dataUrl}=req.body;if(!/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl||''))return fail(res,400,'Image PNG, JPEG ou WebP requise.');if(dataUrl.length>2_000_000)return fail(res,413,'Logo trop volumineux (maximum environ 1,5 Mo).');await q(`INSERT INTO settings(key,value) VALUES('logo_data_url',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`,[dataUrl]);res.json({saved:true})}));
