@@ -18,6 +18,15 @@ const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.D
 const SECRET=process.env.JWT_SECRET;
 if(!SECRET||SECRET.length<32) console.error('ATTENTION: JWT_SECRET doit contenir au moins 32 caractères.');
 const loginLimiter=rateLimit({windowMs:15*60*1000,limit:8,keyGenerator:req=>norm(req.body?.name||'unknown'),standardHeaders:true,legacyHeaders:false,message:{error:'Trop de tentatives pour cet identifiant. Réessayez dans 15 minutes.'}});
+const loginIpLimiter=rateLimit({
+  windowMs:15*60*1000,
+  limit:30,
+  standardHeaders:true,
+  legacyHeaders:false,
+  message:{
+    error:'Trop de tentatives depuis cette adresse. Réessayez dans 15 minutes.'
+  }
+});
 const q=(s,p=[])=>pool.query(s,p);
 const norm=s=>String(s||'').trim().toLocaleLowerCase('fr');
 const fail=(res,status,msg)=>res.status(status).json({error:msg});
@@ -97,7 +106,7 @@ const audit=async(user,action,details={})=>q('INSERT INTO audit_logs(actor_id,ac
 const makeCode=async()=>{const r=await q("SELECT nextval('teacher_code_seq') AS n");const n=Number(r.rows[0].n);if(n>999)throw Error('Tous les codes disponibles sont utilisés.');return 'u24a'+String(n).padStart(3,'0')};
 
 app.get('/api/health',asyncRoute(async(req,res)=>{await q('SELECT 1');res.json({ok:true,database:'connected',version:'1.0.0'})}));
-app.post('/api/auth/login',loginLimiter,asyncRoute(async(req,res)=>{const {name,code}=req.body||{};if(!name||!code)return fail(res,400,'Nom et code requis.');const r=await q("SELECT * FROM users WHERE lower(full_name)=lower($1) AND active=true",[String(name).trim()]);let u=r.rows[0];
+app.post('/api/auth/login',loginIpLimiter,loginLimiter,asyncRoute(async(req,res)=>{ {const {name,code}=req.body||{};if(!name||!code)return fail(res,400,'Nom et code requis.');const r=await q("SELECT * FROM users WHERE lower(full_name)=lower($1) AND active=true",[String(name).trim()]);let u=r.rows[0];
  if(!u||!(await bcrypt.compare(String(code),u.password_hash)))return fail(res,401,'Identifiant ou code incorrect.');const token=jwt.sign({id:u.id,role:u.role,name:u.full_name,sv:u.session_version},SECRET,{expiresIn:'12h'});await audit(u,'login');res.json({token,user:{id:u.id,name:u.full_name,role:u.role}})}));
 app.get('/api/me',auth,asyncRoute(async(req,res)=>{const r=await q('SELECT id,full_name,role,active FROM users WHERE id=$1',[req.user.id]);if(!r.rowCount||!r.rows[0].active)return fail(res,401,'Compte désactivé.');res.json({user:r.rows[0]})}));
 
