@@ -175,7 +175,71 @@ app.post('/api/admin/deadlines',auth,admin,asyncRoute(async(req,res)=>{const {ex
 
   res.json(r.rows);
 }));
-app.post('/api/admin/grades/:id/edit',auth,admin,asyncRoute(async(req,res)=>{const score=Number(req.body.score);if(!Number.isFinite(score)||score<0||score>20)return fail(res,400,'La note doit être comprise entre 0 et 20.');const r=await q('UPDATE grades SET score=$1,updated_at=now() WHERE id=$2 RETURNING *',[score,req.params.id]);if(!r.rowCount)return fail(res,404,'Note introuvable.');await audit(req.user,'admin_grade_edit',r.rows[0]);res.json(r.rows[0])}));
+app.post('/api/admin/grades/:id/edit',auth,admin,asyncRoute(async(req,res)=>{
+  const rawScore=String(req.body.score??'').trim().replace(',','.');
+  const score=Number(rawScore);
+
+  if(rawScore===''||!Number.isFinite(score)||score<0||score>20){
+    return fail(res,400,'La note doit être comprise entre 0 et 20.');
+  }
+
+  const client=await pool.connect();
+  let updated;
+
+  try{
+    await client.query('BEGIN');
+
+    const old=await client.query(
+      `SELECT id,exam_id,candidate_id,subject_id,score,status
+       FROM grades
+       WHERE id=$1
+       FOR UPDATE`,
+      [req.params.id]
+    );
+
+    if(!old.rowCount){
+      await client.query('ROLLBACK');
+      return fail(res,404,'Note introuvable.');
+    }
+
+    const previous=old.rows[0];
+
+    const result=await client.query(
+      `UPDATE grades
+       SET score=$1,updated_at=now()
+       WHERE id=$2
+       RETURNING *`,
+      [score,req.params.id]
+    );
+
+    updated=result.rows[0];
+
+    await client.query('COMMIT');
+
+    // L'audit conserve explicitement les deux valeurs.
+    await audit(req.user,'admin_grade_edit',{
+      gradeId:previous.id,
+      examId:previous.exam_id,
+      candidateId:previous.candidate_id,
+      subjectId:previous.subject_id,
+      oldScore:previous.score===null?null:Number(previous.score),
+      newScore:Number(updated.score),
+      oldStatus:previous.status,
+      newStatus:updated.status,
+      administratorId:req.user.id,
+      editedAt:updated.updated_at
+    });
+
+    res.json(updated);
+
+  }catch(e){
+    await client.query('ROLLBACK');
+    console.error('Erreur correction administrative:',e);
+    return fail(res,500,'Impossible de corriger la note.');
+  }finally{
+    client.release();
+  }
+}));
 app.post('/api/admin/comments',auth,admin,asyncRoute(async(req,res)=>{const {examId,candidateId,classId,body,visibility='admin',kind='remarque'}=req.body;if(!body?.trim())return fail(res,400,'Commentaire vide.');const r=await q('INSERT INTO comments(exam_id,candidate_id,class_id,author_id,kind,body,visibility) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[examId||null,candidateId||null,classId||null,req.user.id,kind,body.trim(),visibility]);res.status(201).json(r.rows[0])}));
 app.post('/api/admin/logo',auth,admin,asyncRoute(async(req,res)=>{const {dataUrl}=req.body;if(!/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl||''))return fail(res,400,'Image PNG, JPEG ou WebP requise.');if(dataUrl.length>2_000_000)return fail(res,413,'Logo trop volumineux (maximum environ 1,5 Mo).');await q(`INSERT INTO settings(key,value) VALUES('logo_data_url',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`,[dataUrl]);res.json({saved:true})}));
 app.get('/api/logo',asyncRoute(async(req,res)=>{const r=await q("SELECT value FROM settings WHERE key='logo_data_url'");res.json({logo:r.rows[0]?.value||null})}));
