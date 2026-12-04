@@ -783,6 +783,12 @@ async function checkDeadlines(){
 }
 app.post('/api/admin/notifications/:id/read',auth,admin,asyncRoute(async(req,res)=>{await q('UPDATE notification_events SET read_at=now() WHERE id=$1',[req.params.id]);res.json({read:true})}));
 app.get('/api/admin/comments/:examId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT cm.*,u.full_name author,c.full_name candidate FROM comments cm LEFT JOIN users u ON u.id=cm.author_id LEFT JOIN candidates c ON c.id=cm.candidate_id WHERE cm.exam_id=$1 ORDER BY cm.created_at DESC`,[req.params.examId]);res.json(r.rows)}));
+app.use('/api',(req,res)=>{
+  res.status(404).json({
+    error:'Route API introuvable.',
+    path:req.originalUrl
+  });
+});
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:'Erreur interne du serveur.'})});
 (async()=>{try{if(!process.env.DATABASE_URL)throw Error('DATABASE_URL absent');if(!SECRET||SECRET.length<32)throw Error('JWT_SECRET absent ou trop court');await migrate();await checkDeadlines();setInterval(checkDeadlines,5*60*1000).unref();app.listen(process.env.PORT||3000,()=>console.log('Serveur examens démarré'));}catch(e){console.error('Démarrage impossible:',e.message);process.exit(1)}})();
