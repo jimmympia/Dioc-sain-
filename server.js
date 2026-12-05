@@ -988,7 +988,33 @@ app.post('/api/admin/notifications/:id/read',auth,admin,asyncRoute(async(req,res
   res.json({read:true,notification:r.rows[0]});
 }));
 
-app.get('/api/admin/comments/:examId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT cm.*,u.full_name author,c.full_name candidate FROM comments cm LEFT JOIN users u ON u.id=cm.author_id LEFT JOIN candidates c ON c.id=cm.candidate_id WHERE cm.exam_id=$1 ORDER BY cm.created_at DESC`,[req.params.examId]);res.json(r.rows)}));
+
+app.get('/api/admin/comments/:examId/:classId',auth,admin,asyncRoute(async(req,res)=>{
+  const examId=Number(req.params.examId);
+  const classId=Number(req.params.classId);
+
+  if(!Number.isSafeInteger(examId)||examId<=0||
+     !Number.isSafeInteger(classId)||classId<=0){
+    return fail(res,400,'Identifiant d’examen ou de classe invalide.');
+  }
+
+  const r=await q(
+    `SELECT
+       cm.*,
+       u.full_name author,
+       c.full_name candidate
+     FROM comments cm
+     LEFT JOIN users u ON u.id=cm.author_id
+     LEFT JOIN candidates c ON c.id=cm.candidate_id
+     WHERE cm.exam_id=$1
+       AND cm.class_id=$2
+     ORDER BY cm.created_at DESC`,
+    [examId,classId]
+  );
+
+  res.json(r.rows);
+}));
+
 app.use('/api',(req,res)=>{
   res.status(404).json({
     error:'Route API introuvable.',
