@@ -549,13 +549,21 @@ if(!Number.isSafeInteger(gradeId)||gradeId<=0){
   try{
     await client.query('BEGIN');
 
-    const old=await client.query(
-      `SELECT id,exam_id,candidate_id,subject_id,score,status
-       FROM grades
-       WHERE id=$1
-       FOR UPDATE`,
-      [gradeId]
-    );
+  const old=await client.query(
+  `SELECT
+     g.id,
+     g.exam_id,
+     g.candidate_id,
+     g.subject_id,
+     g.score,
+     g.status,
+     c.class_id
+   FROM grades g
+   JOIN candidates c ON c.id=g.candidate_id
+   WHERE g.id=$1
+   FOR UPDATE OF g`,
+  [gradeId]
+);
 
     if(!old.rowCount){
       await client.query('ROLLBACK');
