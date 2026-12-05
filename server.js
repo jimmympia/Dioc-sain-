@@ -133,11 +133,12 @@ app.delete('/api/admin/subjects/:id',auth,admin,asyncRoute(async(req,res)=>{cons
 app.post('/api/admin/exams',auth,admin,asyncRoute(async(req,res)=>{const {name,schoolYear}=req.body;if(!name)return fail(res,400,'Nom de l’examen requis.');const r=await q('INSERT INTO exams(name,school_year) VALUES($1,$2) RETURNING *',[name,schoolYear||null]);await audit(req.user,'exam_created',r.rows[0]);res.status(201).json(r.rows[0])}));
 app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{const {examId,classId,candidates}=req.body;if(!examId||!classId||!Array.isArray(candidates)||!candidates.length)return fail(res,400,'Examen, classe et liste de candidats requis.');const client=await pool.connect();let added=0;try{await client.query('BEGIN');for(const c of candidates){const full=String(c.fullName||'').trim();if(!full)continue;const cr=await client.query('INSERT INTO candidates(class_id,full_name,gender,identity_number) VALUES($1,$2,$3,$4) RETURNING id',[classId,full,['M','F'].includes(c.gender)?c.gender:null,c.identityNumber||null]);let no;for(let tries=0;tries<100;tries++){no=String(crypto.randomInt(0,10000)).padStart(4,'0');const chk=await client.query('SELECT 1 FROM exam_candidates WHERE exam_id=$1 AND table_number=$2',[examId,no]);if(!chk.rowCount)break;no=null;}if(no===null)throw Error('Impossible de générer un numéro de table unique.');await client.query('INSERT INTO exam_candidates(exam_id,candidate_id,table_number) VALUES($1,$2,$3)',[examId,cr.rows[0].id,no]);added++;}await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}await audit(req.user,'candidates_imported',{examId,classId,added});res.status(201).json({added})}));
 app.get('/api/admin/candidates/:examId/:classId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT c.id,c.full_name,c.identity_number,c.gender,ec.table_number FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id WHERE ec.exam_id=$1 AND c.class_id=$2 ORDER BY c.full_name`,[req.params.examId,req.params.classId]);res.json(r.rows)}));
+
 app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{
   const {teacherId,examId,classId,subjectId}=req.body;
   const ids=[teacherId,examId,classId,subjectId].map(Number);
 
-  if(!ids.every(id=>Number.isInteger(id)&&id>0)){
+  if(!ids.every(id=>Number.isSafeInteger(id)&&id>0)){
     return fail(res,400,'Identifiants d’affectation invalides.');
   }
 
@@ -150,12 +151,19 @@ app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{
      WHERE u.id=$1
        AND u.role='teacher'
        AND u.active=true
+       AND EXISTS (
+         SELECT 1
+         FROM exam_candidates ec
+         JOIN candidates ca ON ca.id=ec.candidate_id
+         WHERE ec.exam_id=e.id
+           AND ca.class_id=c.id
+       )
      LIMIT 1`,
     ids
   );
 
   if(!valid.rowCount){
-    return fail(res,400,'Enseignant, examen, classe ou matière invalide. Vérifiez également que la matière appartient à la classe choisie.');
+    return fail(res,400,'Enseignant, examen, classe ou matière invalide. Vérifiez que la classe possède au moins un candidat inscrit à cet examen.');
   }
 
   const r=await q(
@@ -169,6 +177,7 @@ app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{
 
   res.status(201).json(r.rows[0]||{alreadyAssigned:true});
 }));
+
 
 app.post('/api/admin/deadlines',auth,admin,asyncRoute(async(req,res)=>{
   const {examId,classId,subjectId,dueAt}=req.body;
