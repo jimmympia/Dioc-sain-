@@ -1444,7 +1444,15 @@ app.use('/api',(req,res)=>{
     path:req.originalUrl
   });
 });
-app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
+app.use((req,res,next)=>{
+  if(req.method==='GET'&&!req.path.startsWith('/api/')){
+    return res.sendFile(
+      path.join(__dirname,'public','index.html')
+    );
+  }
+
+  next();
+});
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:'Erreur interne du serveur.'})});
 
 let deadlineWorkerRunning=false;
