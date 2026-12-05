@@ -560,29 +560,25 @@ if(!Number.isSafeInteger(gradeId)||gradeId<=0){
      c.class_id
    FROM grades g
    JOIN candidates c ON c.id=g.candidate_id
-   WHERE g.id=$1
-   FOR UPDATE OF g`,
+   WHERE g.id=$1`,
   [gradeId]
 );
 
-    if(!old.rowCount){
-      await client.query('ROLLBACK');
-      return fail(res,404,'Note introuvable.');
-    }
-
-    const previous=old.rows[0];
-  if(previous.score!==null && Number(previous.score)===score){
+if(!old.rowCount){
   await client.query('ROLLBACK');
-  return res.json(previous);
+  return fail(res,404,'Note introuvable.');
 }
+
+const initial=old.rows[0];
+
 const deadline=await client.query(
   `SELECT clock_timestamp()>due_at AS expired
    FROM grade_deadlines
    WHERE exam_id=$1
      AND class_id=$2
-     AND subject_id=$3`,
-  FOR SHARE 
-  [previous.exam_id,previous.class_id,previous.subject_id]
+     AND subject_id=$3
+   FOR SHARE`,
+  [initial.exam_id,initial.class_id,initial.subject_id]
 );
 
 if(deadline.rowCount&&deadline.rows[0].expired){
@@ -593,6 +589,35 @@ if(deadline.rowCount&&deadline.rows[0].expired){
     'L’échéance est dépassée. Toute modification de note est interdite.'
   );
 }
+
+const locked=await client.query(
+  `SELECT
+     g.id,
+     g.exam_id,
+     g.candidate_id,
+     g.subject_id,
+     g.score,
+     g.status,
+     c.class_id
+   FROM grades g
+   JOIN candidates c ON c.id=g.candidate_id
+   WHERE g.id=$1
+   FOR UPDATE OF g`,
+  [gradeId]
+);
+
+if(!locked.rowCount){
+  await client.query('ROLLBACK');
+  return fail(res,404,'Note introuvable.');
+}
+
+const previous=locked.rows[0];
+
+if(previous.score!==null && Number(previous.score)===score){
+  await client.query('ROLLBACK');
+  return res.json(previous);
+}
+  }
     const result=await client.query(
       `UPDATE grades
        SET score=$1,updated_at=now()
