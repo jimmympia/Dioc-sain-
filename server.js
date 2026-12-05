@@ -131,7 +131,117 @@ app.post('/api/admin/subjects',auth,admin,asyncRoute(async(req,res)=>{const {cla
 app.patch('/api/admin/subjects/:id',auth,admin,asyncRoute(async(req,res)=>{const {name,coefficient,active}=req.body;const r=await q('UPDATE subjects SET name=COALESCE($1,name),coefficient=COALESCE($2,coefficient),active=COALESCE($3,active) WHERE id=$4 RETURNING *',[name?.trim()||null,coefficient??null,active??null,req.params.id]);if(!r.rowCount)return fail(res,404,'Matière introuvable.');await audit(req.user,'subject_updated',r.rows[0]);res.json(r.rows[0])}));
 app.delete('/api/admin/subjects/:id',auth,admin,asyncRoute(async(req,res)=>{const used=await q('SELECT (EXISTS(SELECT 1 FROM grades WHERE subject_id=$1) OR EXISTS(SELECT 1 FROM teacher_assignments WHERE subject_id=$1) OR EXISTS(SELECT 1 FROM grade_deadlines WHERE subject_id=$1)) used',[req.params.id]);if(used.rows[0]?.used)return fail(res,409,'Cette matière est déjà utilisée dans des notes, attributions ou échéances. Désactivez-la pour préserver l’historique.');const r=await q('DELETE FROM subjects WHERE id=$1 RETURNING id',[req.params.id]);if(!r.rowCount)return fail(res,404,'Matière introuvable.');await audit(req.user,'subject_deleted',{subjectId:req.params.id});res.json({deleted:true})}));
 app.post('/api/admin/exams',auth,admin,asyncRoute(async(req,res)=>{const {name,schoolYear}=req.body;if(!name)return fail(res,400,'Nom de l’examen requis.');const r=await q('INSERT INTO exams(name,school_year) VALUES($1,$2) RETURNING *',[name,schoolYear||null]);await audit(req.user,'exam_created',r.rows[0]);res.status(201).json(r.rows[0])}));
-app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{const {examId,classId,candidates}=req.body;if(!examId||!classId||!Array.isArray(candidates)||!candidates.length)return fail(res,400,'Examen, classe et liste de candidats requis.');const client=await pool.connect();let added=0;try{await client.query('BEGIN');for(const c of candidates){const full=String(c.fullName||'').trim();if(!full)continue;const cr=await client.query('INSERT INTO candidates(class_id,full_name,gender,identity_number) VALUES($1,$2,$3,$4) RETURNING id',[classId,full,['M','F'].includes(c.gender)?c.gender:null,c.identityNumber||null]);let no;for(let tries=0;tries<100;tries++){no=String(crypto.randomInt(0,10000)).padStart(4,'0');const chk=await client.query('SELECT 1 FROM exam_candidates WHERE exam_id=$1 AND table_number=$2',[examId,no]);if(!chk.rowCount)break;no=null;}if(no===null)throw Error('Impossible de générer un numéro de table unique.');await client.query('INSERT INTO exam_candidates(exam_id,candidate_id,table_number) VALUES($1,$2,$3)',[examId,cr.rows[0].id,no]);added++;}await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}await audit(req.user,'candidates_imported',{examId,classId,added});res.status(201).json({added})}));
+
+app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{
+  const {examId,classId,candidates}=req.body;
+
+  const exam=Number(examId);
+  const cls=Number(classId);
+
+  if(
+    !Number.isSafeInteger(exam)||exam<=0||
+    !Number.isSafeInteger(cls)||cls<=0||
+    !Array.isArray(candidates)||!candidates.length
+  ){
+    return fail(res,400,'Examen, classe et liste de candidats requis ou invalides.');
+  }
+
+  const valid=await q(
+    `SELECT e.id
+     FROM exams e
+     JOIN exam_classes c ON c.id=$2
+     WHERE e.id=$1
+     LIMIT 1`,
+    [exam,cls]
+  );
+
+  if(!valid.rowCount){
+    return fail(res,400,'Examen ou classe introuvable.');
+  }
+
+  if(candidates.some(c=>!c||typeof c!=='object')){
+    return fail(res,400,'La liste contient un candidat invalide.');
+  }
+
+  const client=await pool.connect();
+  let added=0;
+
+  try{
+    await client.query('BEGIN');
+
+    for(const c of candidates){
+      const full=String(c.fullName||'').trim();
+      if(!full)continue;
+
+      const gender=['M','F'].includes(c.gender)?c.gender:null;
+
+      const cr=await client.query(
+        `INSERT INTO candidates(
+          class_id,full_name,gender,identity_number
+        )
+        VALUES($1,$2,$3,$4)
+        RETURNING id`,
+        [cls,full,gender,c.identityNumber||null]
+      );
+
+      let no=null;
+
+      for(let tries=0;tries<100;tries++){
+        const candidateNo=String(
+          crypto.randomInt(0,10000)
+        ).padStart(4,'0');
+
+        const chk=await client.query(
+          `SELECT 1
+           FROM exam_candidates
+           WHERE exam_id=$1 AND table_number=$2`,
+          [exam,candidateNo]
+        );
+
+        if(!chk.rowCount){
+          no=candidateNo;
+          break;
+        }
+      }
+
+      if(no===null){
+        throw Error('Impossible de générer un numéro de table unique.');
+      }
+
+      await client.query(
+        `INSERT INTO exam_candidates(
+          exam_id,candidate_id,table_number
+        )
+        VALUES($1,$2,$3)`,
+        [exam,cr.rows[0].id,no]
+      );
+
+      added++;
+    }
+
+    if(added===0){
+      await client.query('ROLLBACK');
+      return fail(res,400,'Aucun candidat valide à importer.');
+    }
+
+    await client.query('COMMIT');
+
+  }catch(e){
+    await client.query('ROLLBACK');
+    throw e;
+  }finally{
+    client.release();
+  }
+
+  await audit(req.user,'candidates_imported',{
+    examId:exam,
+    classId:cls,
+    added
+  });
+
+  res.status(201).json({added});
+}));
+
 app.get('/api/admin/candidates/:examId/:classId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT c.id,c.full_name,c.identity_number,c.gender,ec.table_number FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id WHERE ec.exam_id=$1 AND c.class_id=$2 ORDER BY c.full_name`,[req.params.examId,req.params.classId]);res.json(r.rows)}));
 
 app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{
