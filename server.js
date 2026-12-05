@@ -904,14 +904,22 @@ app.post('/api/teacher/submit/:examId/:classId/:subjectId',auth,asyncRoute(async
       return fail(res,403,'Matière non attribuée.');
     }
 
-    const deadline=await client.query(
-      `SELECT due_at FROM grade_deadlines
-       WHERE exam_id=$1 AND class_id=$2 AND subject_id=$3`,
-      [examId,classId,subjectId]
-    );
+  const deadline=await client.query(
+  `SELECT
+     due_at,
+     clock_timestamp()>due_at AS expired
+   FROM grade_deadlines
+   WHERE exam_id=$1
+     AND class_id=$2
+     AND subject_id=$3
+   FOR SHARE`,
+  [examId,classId,subjectId]
+);
 
-    const dueAt=deadline.rowCount?deadline.rows[0].due_at:null;
-    const afterDeadline=dueAt!==null&&Date.now()>new Date(dueAt).getTime();
+const dueAt=deadline.rowCount?deadline.rows[0].due_at:null;
+const afterDeadline=deadline.rowCount
+  ?deadline.rows[0].expired
+  :false;
 
     const expected=await client.query(
       `SELECT COUNT(*)::int AS total
