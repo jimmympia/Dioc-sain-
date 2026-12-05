@@ -113,8 +113,56 @@ const audit=async(user,action,details={},db=q)=>{
 const makeCode=async()=>{const r=await q("SELECT nextval('teacher_code_seq') AS n");const n=Number(r.rows[0].n);if(n>999)throw Error('Tous les codes disponibles sont utilisés.');return 'u24a'+String(n).padStart(3,'0')};
 
 app.get('/api/health',asyncRoute(async(req,res)=>{await q('SELECT 1');res.json({ok:true,database:'connected',version:'1.0.0'})}));
-app.post('/api/auth/login',loginIpLimiter,loginLimiter,asyncRoute(async(req,res)=>{ {const {name,code}=req.body||{};if(!name||!code)return fail(res,400,'Nom et code requis.');const r=await q("SELECT * FROM users WHERE lower(full_name)=lower($1) AND active=true",[String(name).trim()]);let u=r.rows[0];
- if(!u||!(await bcrypt.compare(String(code),u.password_hash)))return fail(res,401,'Identifiant ou code incorrect.');const token=jwt.sign({id:u.id,role:u.role,name:u.full_name,sv:u.session_version},SECRET,{expiresIn:'12h'});await audit(u,'login');res.json({token,user:{id:u.id,name:u.full_name,role:u.role}})}));
+
+app.post('/api/auth/login',loginIpLimiter,loginLimiter,asyncRoute(async(req,res)=>{
+  const {name,code}=req.body||{};
+
+  if(
+    typeof name!=='string'||
+    typeof code!=='string'||
+    !name.trim()||
+    !code
+  ){
+    return fail(res,400,'Nom et code requis.');
+  }
+
+  const r=await q(
+    `SELECT *
+     FROM users
+     WHERE lower(full_name)=lower($1)
+       AND active=true`,
+    [name.trim()]
+  );
+
+  const u=r.rows[0];
+
+  if(!u||!(await bcrypt.compare(code,u.password_hash))){
+    return fail(res,401,'Identifiant ou code incorrect.');
+  }
+
+  const token=jwt.sign(
+    {
+      id:u.id,
+      role:u.role,
+      name:u.full_name,
+      sv:u.session_version
+    },
+    SECRET,
+    {expiresIn:'12h'}
+  );
+
+  await audit(u,'login');
+
+  res.json({
+    token,
+    user:{
+      id:u.id,
+      name:u.full_name,
+      role:u.role
+    }
+  });
+}));
+
 app.get('/api/me',auth,asyncRoute(async(req,res)=>{const r=await q('SELECT id,full_name,role,active FROM users WHERE id=$1',[req.user.id]);if(!r.rowCount||!r.rows[0].active)return fail(res,401,'Compte désactivé.');res.json({user:r.rows[0]})}));
 
 // Public login link is the same permanent app URL. All management endpoints are admin-only.
