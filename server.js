@@ -61,8 +61,36 @@ async function migrate(){
  await q(`CREATE TABLE IF NOT EXISTS notification_events(id BIGSERIAL PRIMARY KEY, event_key TEXT UNIQUE NOT NULL, body JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT now(), read_at TIMESTAMPTZ)`);
  await q(`CREATE TABLE IF NOT EXISTS audit_logs(id BIGSERIAL PRIMARY KEY, actor_id BIGINT REFERENCES users(id), action TEXT NOT NULL, details JSONB, created_at TIMESTAMPTZ DEFAULT now())`);
  await q(`CREATE SEQUENCE IF NOT EXISTS teacher_code_seq START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 999 NO CYCLE`);
- await q(`CREATE UNIQUE INDEX IF NOT EXISTS users_full_name_ci_unique ON users (lower(full_name))`);
- await q(`CREATE UNIQUE INDEX IF NOT EXISTS teacher_assignment_one_owner ON teacher_assignments(exam_id,class_id,subject_id)`);
+  const duplicateNames=await q(`
+   SELECT lower(full_name) AS name,COUNT(*)::int AS total
+   FROM users
+   GROUP BY lower(full_name)
+   HAVING COUNT(*)>1
+   LIMIT 5
+ `);
+
+ if(duplicateNames.rowCount){
+   throw Error(
+     'Migration interrompue : plusieurs comptes ont le même nom. '+
+     'Aucune donnée n’a été supprimée. Vérifiez les doublons dans users.'
+   );
+ }
+  await q(`CREATE UNIQUE INDEX IF NOT EXISTS users_full_name_ci_unique ON users (lower(full_name))`);
+  const duplicateAssignments=await q(`
+   SELECT exam_id,class_id,subject_id,COUNT(*)::int AS total
+   FROM teacher_assignments
+   GROUP BY exam_id,class_id,subject_id
+   HAVING COUNT(*)>1
+   LIMIT 5
+ `);
+
+ if(duplicateAssignments.rowCount){
+   throw Error(
+     'Migration interrompue : plusieurs enseignants sont affectés '+
+     'à la même matière, classe et session. Aucune donnée supprimée.'
+   );
+ }
+  await q(`CREATE UNIQUE INDEX IF NOT EXISTS teacher_assignment_one_owner ON teacher_assignments(exam_id,class_id,subject_id)`);
  for(const [code,name,level,series,subText] of CLASS_SEED){
   const cr=await q(
   `INSERT INTO exam_classes(code,name,exam_level,series)
