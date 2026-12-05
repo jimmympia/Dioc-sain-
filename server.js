@@ -531,7 +531,10 @@ app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res
   ON g.exam_id=a.exam_id
  AND g.candidate_id=ec.candidate_id
  AND g.subject_id=a.subject_id
- AND g.teacher_id=a.teacher_id
+ AND (
+  g.teacher_id=a.teacher_id
+  OR g.teacher_id IS NULL
+)
 
     WHERE a.exam_id=$1
 
