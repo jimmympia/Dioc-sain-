@@ -338,7 +338,7 @@ if(!Number.isSafeInteger(gradeId)||gradeId<=0){
        FROM grades
        WHERE id=$1
        FOR UPDATE`,
-      [req.params.id]
+      [gradeId]
     );
 
     if(!old.rowCount){
@@ -353,7 +353,7 @@ if(!Number.isSafeInteger(gradeId)||gradeId<=0){
        SET score=$1,updated_at=now()
        WHERE id=$2
        RETURNING *`,
-      [score,req.params.id]
+      [gradeId]
     );
 
     updated=result.rows[0];
