@@ -743,7 +743,17 @@ app.put('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(
   const seen=new Set();
 
   for(const item of grades){
-    const tableNumber=Number(item?.tableNumber);
+    const tableNumber=String(item?.tableNumber??'').trim();
+
+if(!/^\d{4}$/.test(tableNumber)){
+  return fail(res,400,'Numéro de table invalide.');
+}
+
+if(seen.has(tableNumber)){
+  return fail(res,400,'Un numéro de table est présent plusieurs fois.');
+}
+
+seen.add(tableNumber);
     const rawScore=String(item?.score??'').trim().replace(',','.');
 
     if(!Number.isSafeInteger(tableNumber)||tableNumber<=0){
