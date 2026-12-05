@@ -717,6 +717,167 @@ app.get('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(
   res.json(r.rows);
 }));
 
+app.put('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(req,res)=>{
+  if(req.user.role!=='teacher'){
+    return fail(res,403,'Espace enseignant uniquement.');
+  }
+
+  const examId=Number(req.params.examId);
+  const classId=Number(req.params.classId);
+  const subjectId=Number(req.params.subjectId);
+  const grades=req.body?.grades;
+
+  if(
+    !Number.isSafeInteger(examId)||examId<=0||
+    !Number.isSafeInteger(classId)||classId<=0||
+    !Number.isSafeInteger(subjectId)||subjectId<=0
+  ){
+    return fail(res,400,'Identifiants invalides.');
+  }
+
+  if(!Array.isArray(grades)||grades.length===0||grades.length>5000){
+    return fail(res,400,'Liste de notes invalide.');
+  }
+
+  const prepared=[];
+  const seen=new Set();
+
+  for(const item of grades){
+    const tableNumber=Number(item?.tableNumber);
+    const rawScore=String(item?.score??'').trim().replace(',','.');
+
+    if(!Number.isSafeInteger(tableNumber)||tableNumber<=0){
+      return fail(res,400,'Numéro de table invalide.');
+    }
+
+    if(seen.has(tableNumber)){
+      return fail(res,400,'Un numéro de table est présent plusieurs fois.');
+    }
+
+    seen.add(tableNumber);
+
+    const score=rawScore===''?null:Number(rawScore);
+
+    if(rawScore!==''&&(!Number.isFinite(score)||score<0||score>20)){
+      return fail(res,400,`Note invalide pour le numéro de table ${tableNumber}.`);
+    }
+
+    prepared.push({tableNumber,score});
+  }
+
+  const client=await pool.connect();
+
+  try{
+    await client.query('BEGIN');
+
+    const assignment=await client.query(
+      `SELECT id
+       FROM teacher_assignments
+       WHERE teacher_id=$1
+         AND exam_id=$2
+         AND class_id=$3
+         AND subject_id=$4
+       FOR UPDATE`,
+      [req.user.id,examId,classId,subjectId]
+    );
+
+    if(!assignment.rowCount){
+      await client.query('ROLLBACK');
+      return fail(res,403,'Matière non attribuée.');
+    }
+
+    const deadline=await client.query(
+      `SELECT due_at,now()>due_at AS expired
+       FROM grade_deadlines
+       WHERE exam_id=$1
+         AND class_id=$2
+         AND subject_id=$3
+       FOR SHARE`,
+      [examId,classId,subjectId]
+    );
+
+    if(deadline.rowCount&&deadline.rows[0].expired){
+      await client.query('ROLLBACK');
+      return fail(res,409,'L’échéance est dépassée. Aucune nouvelle saisie ou modification n’est autorisée.');
+    }
+
+    const candidates=await client.query(
+      `SELECT ec.table_number,ec.candidate_id
+       FROM exam_candidates ec
+       JOIN candidates c ON c.id=ec.candidate_id
+       WHERE ec.exam_id=$1
+         AND c.class_id=$2
+         AND ec.table_number=ANY($3::int[])
+       FOR UPDATE OF ec`,
+      [examId,classId,prepared.map(x=>x.tableNumber)]
+    );
+
+    if(candidates.rowCount!==prepared.length){
+      await client.query('ROLLBACK');
+      return fail(res,400,'Un ou plusieurs numéros de table ne correspondent pas à cet examen et à cette classe.');
+    }
+
+    const candidateByTable=new Map(
+      candidates.rows.map(r=>[Number(r.table_number),r.candidate_id])
+    );
+
+    let saved=0;
+
+    for(const item of prepared){
+      const candidateId=candidateByTable.get(item.tableNumber);
+
+      const result=await client.query(
+        `INSERT INTO grades(
+           exam_id,candidate_id,subject_id,score,status,teacher_id,updated_at
+         )
+         VALUES($1,$2,$3,$4,'draft',$5,now())
+         ON CONFLICT(exam_id,candidate_id,subject_id)
+         DO UPDATE SET
+           score=EXCLUDED.score,
+           teacher_id=EXCLUDED.teacher_id,
+           updated_at=now()
+         WHERE grades.status='draft'
+           AND (
+             grades.teacher_id IS NULL
+             OR grades.teacher_id=EXCLUDED.teacher_id
+           )
+         RETURNING id`,
+        [examId,candidateId,subjectId,item.score,req.user.id]
+      );
+
+      if(!result.rowCount){
+        await client.query('ROLLBACK');
+        return fail(res,409,`La note du numéro de table ${item.tableNumber} est déjà soumise ou appartient à une autre affectation.`);
+      }
+
+      saved++;
+    }
+
+    await audit(
+      req.user,
+      'teacher_grades_saved',
+      {examId,classId,subjectId,saved},
+      client.query.bind(client)
+    );
+
+    await client.query('COMMIT');
+
+    return res.json({saved});
+
+  }catch(e){
+    try{
+      await client.query('ROLLBACK');
+    }catch(rollbackError){
+      console.error('Erreur annulation transaction:',rollbackError);
+    }
+
+    console.error('Erreur enregistrement des notes:',e);
+    return fail(res,500,'Erreur lors de l’enregistrement des notes.');
+
+  }finally{
+    client.release();
+  }
+}));
 app.post('/api/teacher/submit/:examId/:classId/:subjectId',auth,asyncRoute(async(req,res)=>{
   if(req.user.role!=='teacher')return fail(res,403,'Espace enseignant uniquement.');
 
