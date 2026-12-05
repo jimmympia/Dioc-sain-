@@ -822,7 +822,9 @@ async function checkDeadlines(){
 
       JOIN exams e ON e.id=d.exam_id
       JOIN exam_classes c ON c.id=d.class_id
-      JOIN subjects s ON s.id=d.subject_id
+      JOIN subjects s
+  ON s.id=d.subject_id
+ AND s.class_id=d.class_id
 
       LEFT JOIN exam_candidates ec
         ON ec.exam_id=d.exam_id
