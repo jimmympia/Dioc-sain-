@@ -771,15 +771,20 @@ seen.add(tableNumber);
     await client.query('BEGIN');
 
     const assignment=await client.query(
-      `SELECT id
-       FROM teacher_assignments
-       WHERE teacher_id=$1
-         AND exam_id=$2
-         AND class_id=$3
-         AND subject_id=$4
-       FOR UPDATE`,
-      [req.user.id,examId,classId,subjectId]
-    );
+  `SELECT ta.id
+   FROM teacher_assignments ta
+   JOIN subjects s
+     ON s.id=ta.subject_id
+    AND s.class_id=ta.class_id
+   JOIN exams e
+     ON e.id=ta.exam_id
+   WHERE ta.teacher_id=$1
+     AND ta.exam_id=$2
+     AND ta.class_id=$3
+     AND ta.subject_id=$4
+   FOR UPDATE OF ta`,
+  [req.user.id,examId,classId,subjectId]
+);
 
     if(!assignment.rowCount){
       await client.query('ROLLBACK');
