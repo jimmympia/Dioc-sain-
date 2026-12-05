@@ -276,6 +276,7 @@ app.post('/api/admin/deadlines',auth,admin,asyncRoute(async(req,res)=>{
 
   res.json(r.rows);
 }));
+
 app.post('/api/admin/grades/:id/edit',auth,admin,asyncRoute(async(req,res)=>{
   const rawScore=String(req.body.score??'').trim().replace(',','.');
   const score=Number(rawScore);
@@ -315,9 +316,7 @@ app.post('/api/admin/grades/:id/edit',auth,admin,asyncRoute(async(req,res)=>{
 
     updated=result.rows[0];
 
-    await client.query('COMMIT');
-
-    // L'audit conserve explicitement les deux valeurs.
+    // L'audit est écrit dans la même transaction que la correction.
     await audit(req.user,'admin_grade_edit',{
       gradeId:previous.id,
       examId:previous.exam_id,
@@ -329,18 +328,27 @@ app.post('/api/admin/grades/:id/edit',auth,admin,asyncRoute(async(req,res)=>{
       newStatus:updated.status,
       administratorId:req.user.id,
       editedAt:updated.updated_at
-    });
+    },client.query.bind(client));
 
-    res.json(updated);
+    await client.query('COMMIT');
+
+    return res.json(updated);
 
   }catch(e){
-    await client.query('ROLLBACK');
+    try{
+      await client.query('ROLLBACK');
+    }catch(rollbackError){
+      console.error('Erreur annulation transaction:',rollbackError);
+    }
+
     console.error('Erreur correction administrative:',e);
     return fail(res,500,'Impossible de corriger la note.');
+
   }finally{
     client.release();
   }
 }));
+
 app.post('/api/admin/comments',auth,admin,asyncRoute(async(req,res)=>{const {examId,candidateId,classId,body,visibility='admin',kind='remarque'}=req.body;if(!body?.trim())return fail(res,400,'Commentaire vide.');const r=await q('INSERT INTO comments(exam_id,candidate_id,class_id,author_id,kind,body,visibility) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[examId||null,candidateId||null,classId||null,req.user.id,kind,body.trim(),visibility]);res.status(201).json(r.rows[0])}));
 app.post('/api/admin/logo',auth,admin,asyncRoute(async(req,res)=>{const {dataUrl}=req.body;if(!/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl||''))return fail(res,400,'Image PNG, JPEG ou WebP requise.');if(dataUrl.length>2_000_000)return fail(res,413,'Logo trop volumineux (maximum environ 1,5 Mo).');await q(`INSERT INTO settings(key,value) VALUES('logo_data_url',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`,[dataUrl]);res.json({saved:true})}));
 app.get('/api/logo',asyncRoute(async(req,res)=>{const r=await q("SELECT value FROM settings WHERE key='logo_data_url'");res.json({logo:r.rows[0]?.value||null})}));
