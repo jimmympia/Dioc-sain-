@@ -726,63 +726,6 @@ app.post('/api/teacher/submit/:examId/:classId/:subjectId',auth,asyncRoute(async
   try{
     await client.query('BEGIN');
 
-    // Verrouille l'affectation pour empêcher une saisie
-    // concurrente pendant la soumission.
-    const assignment=await client.query(
-      `SELECT id FROM teacher_assignments
-       WHERE teacher_id=$1 AND exam_id=$2 AND class_id=$3 AND subject_id=$4
-       FOR UPDATE`,
-      [req.user.id,examId,classId,subjectId]
-    );
-
-    if(!assignment.rowCount){
-      await client.query('ROLLBACK');
-      return fail(res,403,'Matière non attribuée.');
-    }
-
-    const deadline=await client.query(
-      `SELECT due_at FROM grade_deadlines
-       WHERE exam_id=$1 AND class_id=$2 AND subject_id=$3`,
-      [examId,classId,subjectId]
-    );
-
-    const dueAt=deadline.rowCount?deadline.rows[0].due_at:null;
-    const afterDeadline=dueAt!==null&&Date.now()>new Date(dueAt).getTime();
-
-    const expected=await client.query(
-      `SELECT COUNT(*)::int AS total
-       FROM exam_candidates ec
-       JOIN candidates c ON c.id=ec.candidate_id
-       WHERE ec.exam_id=$1 AND c.class_id=$2`,
-      [examId,classId]
-    );
-
-    if(expected.rows[0].total===0){
-      await client.query('ROLLBACK');
-      return fail(res,409,'Aucun candidat inscrit dans cette classe pour cet examen.');
-    }
-
-    const missing=await client.query(
-      `SELECT COUNT(*)::int AS total
-       FROM exam_candidates ec
-       JOIN candidates c ON c.id=ec.candidate_id
-       LEFT JOIN grades g
-         ON g.exam_id=ec.exam_id
-        AND g.candidate_id=c.id
-        AND g.subject_id=$3
-       WHERE ec.exam_id=$1
-         AND c.class_id=$2
-         AND (
-
-app.post('/api/teacher/submit/:examId/:classId/:subjectId',auth,asyncRoute(async(req,res)=>{
-  if(req.user.role!=='teacher')return fail(res,403,'Espace enseignant uniquement.');
-
-  const {examId,classId,subjectId}=req.params;
-  const client=await pool.connect();
-
-  try{
-    await client.query('BEGIN');
-
     const assignment=await client.query(
       `SELECT id FROM teacher_assignments
        WHERE teacher_id=$1 AND exam_id=$2 AND class_id=$3 AND subject_id=$4
