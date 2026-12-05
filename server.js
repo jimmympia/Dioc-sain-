@@ -817,7 +817,7 @@ seen.add(tableNumber);
        JOIN candidates c ON c.id=ec.candidate_id
        WHERE ec.exam_id=$1
          AND c.class_id=$2
-         AND ec.table_number=ANY($3::int[])
+         AND ec.table_number=ANY($3::char[4])
        FOR UPDATE OF ec`,
       [examId,classId,prepared.map(x=>x.tableNumber)]
     );
