@@ -901,6 +901,7 @@ seen.add(tableNumber);
     for(const item of prepared){
       const candidateId=candidateByTable.get(item.tableNumber);
 
+      
       const result=await client.query(
         `INSERT INTO grades(
            exam_id,candidate_id,subject_id,score,status,teacher_id,updated_at
@@ -910,7 +911,7 @@ seen.add(tableNumber);
          DO UPDATE SET
            score=EXCLUDED.score,
            teacher_id=EXCLUDED.teacher_id,
-           updated_at=now()
+           updated_at=clock_timestamp()
          WHERE grades.status='draft'
            AND (
              grades.teacher_id IS NULL
@@ -928,6 +929,21 @@ seen.add(tableNumber);
       saved++;
     }
 
+        const finalDeadline=await client.query(
+      `SELECT clock_timestamp()>due_at AS expired
+       FROM grade_deadlines
+       WHERE exam_id=$1
+         AND class_id=$2
+         AND subject_id=$3`,
+      [examId,classId,subjectId]
+    );
+
+    if(finalDeadline.rowCount&&finalDeadline.rows[0].expired){
+      await client.query('ROLLBACK');
+      return fail(res,409,
+        'L’échéance vient d’être dépassée. Les enregistrements ont été annulés.'
+      );
+    }
     await audit(
       req.user,
       'teacher_grades_saved',
