@@ -215,7 +215,24 @@ app.post('/api/admin/teachers',auth,admin,asyncRoute(async(req,res)=>{
 
 app.post('/api/admin/teachers/:id/reset-code',auth,admin,asyncRoute(async(req,res)=>{const code=await makeCode();const hash=await bcrypt.hash(code,12);const r=await q("UPDATE users SET password_hash=$1,session_version=session_version+1 WHERE id=$2 AND role='teacher' RETURNING id,full_name",[hash,req.params.id]);if(!r.rowCount)return fail(res,404,'Enseignant introuvable.');await audit(req.user,'teacher_code_reset',{teacherId:req.params.id});res.json({teacher:r.rows[0],temporaryCode:code})}));
 app.patch('/api/admin/teachers/:id',auth,admin,asyncRoute(async(req,res)=>{const {active,fullName}=req.body;const r=await q("UPDATE users SET active=COALESCE($1,active),full_name=COALESCE($2,full_name) WHERE id=$3 AND role='teacher' RETURNING id,full_name,active",[active??null,fullName?.trim()||null,req.params.id]);if(!r.rowCount)return fail(res,404,'Enseignant introuvable.');await audit(req.user,'teacher_updated',{teacherId:req.params.id,active});res.json(r.rows[0])}));
-app.delete('/api/admin/teachers/:id',auth,admin,asyncRoute(async(req,res)=>{const r=await q("UPDATE users SET active=false WHERE id=$1 AND role='teacher' RETURNING id",[req.params.id]);if(!r.rowCount)return fail(res,404,'Enseignant introuvable.');await audit(req.user,'teacher_archived',{teacherId:req.params.id});res.json({archived:true})}));
+app.delete('/api/admin/teachers/:id',auth,admin,asyncRoute(async(req,res)=>{
+  const r=await q(
+    `UPDATE users
+     SET active=false,
+         session_version=session_version+1
+     WHERE id=$1 AND role='teacher'
+     RETURNING id`,
+    [req.params.id]
+  );
+
+  if(!r.rowCount)return fail(res,404,'Enseignant introuvable.');
+
+  await audit(req.user,'teacher_archived',{
+    teacherId:req.params.id
+  });
+
+  res.json({archived:true});
+}));
 app.get('/api/admin/subjects/:classId',auth,admin,asyncRoute(async(req,res)=>{const r=await q('SELECT * FROM subjects WHERE class_id=$1 ORDER BY name',[req.params.classId]);res.json(r.rows)}));
 app.post('/api/admin/subjects',auth,admin,asyncRoute(async(req,res)=>{const {classId,name,coefficient}=req.body;if(!name||!Number.isFinite(Number(coefficient))||Number(coefficient)<=0)return fail(res,400,'Matière et coefficient positif requis.');const r=await q('INSERT INTO subjects(class_id,name,coefficient) VALUES($1,$2,$3) RETURNING *',[classId,String(name).trim(),coefficient]);await audit(req.user,'subject_created',r.rows[0]);res.status(201).json(r.rows[0])}));
 app.patch('/api/admin/subjects/:id',auth,admin,asyncRoute(async(req,res)=>{const {name,coefficient,active}=req.body;const r=await q('UPDATE subjects SET name=COALESCE($1,name),coefficient=COALESCE($2,coefficient),active=COALESCE($3,active) WHERE id=$4 RETURNING *',[name?.trim()||null,coefficient??null,active??null,req.params.id]);if(!r.rowCount)return fail(res,404,'Matière introuvable.');await audit(req.user,'subject_updated',r.rows[0]);res.json(r.rows[0])}));
