@@ -858,23 +858,22 @@ app.post('/api/teacher/submit/:examId/:classId/:subjectId',auth,asyncRoute(async
       );
     }
 
-    await client.query(
-      `UPDATE grades
-       SET status='submitted',
-           submitted_at=now(),
-           updated_at=now()
-       WHERE exam_id=$1
-         AND subject_id=$2
-         AND candidate_id IN (
-           SELECT ec.candidate_id
-           FROM exam_candidates ec
-           JOIN candidates c ON c.id=ec.candidate_id
-           WHERE ec.exam_id=$1 AND c.class_id=$3
-         )
-         AND teacher_id=$4
-         AND status='draft'`,
-      [examId,subjectId,classId,req.user.id]
-    );
+  await client.query(
+  `UPDATE grades
+   SET status='submitted',
+       submitted_at=now()
+   WHERE exam_id=$1
+     AND subject_id=$2
+     AND candidate_id IN (
+       SELECT ec.candidate_id
+       FROM exam_candidates ec
+       JOIN candidates c ON c.id=ec.candidate_id
+       WHERE ec.exam_id=$1 AND c.class_id=$3
+     )
+     AND teacher_id=$4
+     AND status='draft'`,
+  [examId,subjectId,classId,req.user.id]
+);
 
     await audit(
       req.user,
