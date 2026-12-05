@@ -277,7 +277,9 @@ app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res
     FROM teacher_assignments a
     JOIN users u ON u.id=a.teacher_id
     JOIN exam_classes c ON c.id=a.class_id
-    JOIN subjects s ON s.id=a.subject_id
+    JOIN subjects s
+  ON s.id=a.subject_id
+ AND s.class_id=a.class_id
 
     LEFT JOIN grade_deadlines d
       ON d.exam_id=a.exam_id
@@ -293,9 +295,10 @@ app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res
      )=a.class_id
 
     LEFT JOIN grades g
-      ON g.exam_id=a.exam_id
-     AND g.candidate_id=ec.candidate_id
-     AND g.subject_id=a.subject_id
+  ON g.exam_id=a.exam_id
+ AND g.candidate_id=ec.candidate_id
+ AND g.subject_id=a.subject_id
+ AND g.teacher_id=a.teacher_id
 
     WHERE a.exam_id=$1
 
