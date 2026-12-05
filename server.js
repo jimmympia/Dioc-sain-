@@ -911,4 +911,17 @@ app.use('/api',(req,res)=>{
 });
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:'Erreur interne du serveur.'})});
-(async()=>{try{if(!process.env.DATABASE_URL)throw Error('DATABASE_URL absent');if(!SECRET||SECRET.length<32)throw Error('JWT_SECRET absent ou trop court');await migrate();await checkDeadlines();setInterval(checkDeadlines,5*60*1000).unref();app.listen(process.env.PORT||3000,()=>console.log('Serveur examens démarré'));}catch(e){console.error('Démarrage impossible:',e.message);process.exit(1)}})();
+
+let deadlineWorkerRunning=false;
+
+async function safeCheckDeadlines(){
+  if(deadlineWorkerRunning)return;
+
+  deadlineWorkerRunning=true;
+
+  try{
+    await checkDeadlines();
+  }finally{
+    deadlineWorkerRunning=false;
+  }
+} (async()=>{try{if(!process.env.DATABASE_URL)throw Error('DATABASE_URL absent');if(!SECRET||SECRET.length<32)throw Error('JWT_SECRET absent ou trop court');await migrate();await safecheckDeadlines();setInterval(safecheckDeadlines,5*60*1000).unref();app.listen(process.env.PORT||3000,()=>console.log('Serveur examens démarré'));}catch(e){console.error('Démarrage impossible:',e.message);process.exit(1)}})();
