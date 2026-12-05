@@ -573,7 +573,7 @@ if(!Number.isSafeInteger(gradeId)||gradeId<=0){
        SET score=$1,updated_at=now()
        WHERE id=$2
        RETURNING *`,
-      [gradeId]
+      [score,gradeId]
     );
 
     updated=result.rows[0];
