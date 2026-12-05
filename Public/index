@@ -40,6 +40,7 @@ async function teacherHome(){const work=await api('/teacher/work');$('#adminTabs
     );
 
     msg(d.saved+' saisie(s) enregistrée(s).');
+await window.openGrade(examId,classId,subjectId,exam,cl,sub);
 
   }catch(e){
     msg(e.message);
