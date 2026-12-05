@@ -756,16 +756,6 @@ if(seen.has(tableNumber)){
 seen.add(tableNumber);
     const rawScore=String(item?.score??'').trim().replace(',','.');
 
-    if(!Number.isSafeInteger(tableNumber)||tableNumber<=0){
-      return fail(res,400,'Numéro de table invalide.');
-    }
-
-    if(seen.has(tableNumber)){
-      return fail(res,400,'Un numéro de table est présent plusieurs fois.');
-    }
-
-    seen.add(tableNumber);
-
     const score=rawScore===''?null:Number(rawScore);
 
     if(rawScore!==''&&(!Number.isFinite(score)||score<0||score>20)){
