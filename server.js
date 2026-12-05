@@ -575,7 +575,23 @@ if(!Number.isSafeInteger(gradeId)||gradeId<=0){
   await client.query('ROLLBACK');
   return res.json(previous);
 }
+const deadline=await client.query(
+  `SELECT clock_timestamp()>due_at AS expired
+   FROM grade_deadlines
+   WHERE exam_id=$1
+     AND class_id=$2
+     AND subject_id=$3`,
+  [previous.exam_id,previous.class_id,previous.subject_id]
+);
 
+if(deadline.rowCount&&deadline.rows[0].expired){
+  await client.query('ROLLBACK');
+  return fail(
+    res,
+    409,
+    'L’échéance est dépassée. Toute modification de note est interdite.'
+  );
+}
     const result=await client.query(
       `UPDATE grades
        SET score=$1,updated_at=now()
