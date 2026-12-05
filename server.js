@@ -1193,4 +1193,4 @@ async function safeCheckDeadlines(){
   }finally{
     deadlineWorkerRunning=false;
   }
-} (async()=>{try{if(!process.env.DATABASE_URL)throw Error('DATABASE_URL absent');if(!SECRET||SECRET.length<32)throw Error('JWT_SECRET absent ou trop court');await migrate();await safecheckDeadlines();setInterval(safecheckDeadlines,5*60*1000).unref();app.listen(process.env.PORT||3000,()=>console.log('Serveur examens démarré'));}catch(e){console.error('Démarrage impossible:',e.message);process.exit(1)}})();
+} (async()=>{try{if(!process.env.DATABASE_URL)throw Error('DATABASE_URL absent');if(!SECRET||SECRET.length<32)throw Error('JWT_SECRET absent ou trop court');await migrate();await safeCheckDeadlines();setInterval(safeCheckDeadlines,5*60*1000).unref();app.listen(process.env.PORT||3000,()=>console.log('Serveur examens démarré'));}catch(e){console.error('Démarrage impossible:',e.message);process.exit(1)}})();
