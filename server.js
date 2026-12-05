@@ -1028,7 +1028,10 @@ const afterDeadline=deadline.rowCount
          ON g.exam_id=ec.exam_id
         AND g.candidate_id=c.id
         AND g.subject_id=$3
-        AND g.teacher_id=$6
+        AND (
+  g.teacher_id=$6
+  OR g.teacher_id IS NULL
+)
        WHERE ec.exam_id=$1
          AND c.class_id=$2
          AND (
@@ -1073,7 +1076,10 @@ const afterDeadline=deadline.rowCount
        JOIN candidates c ON c.id=ec.candidate_id
        WHERE ec.exam_id=$1 AND c.class_id=$3
      )
-     AND teacher_id=$4
+     AND (
+  teacher_id=$4
+  OR teacher_id IS NULL
+)
      AND status='draft'`,
   [examId,subjectId,classId,req.user.id]
 );
