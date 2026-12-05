@@ -650,7 +650,15 @@ app.get('/api/admin/exam-summary/:examId',auth,admin,asyncRoute(async(req,res)=>
   if(!subs.length)continue;
   const cand=(await q(`SELECT c.id,ec.table_number FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id WHERE ec.exam_id=$1 AND c.class_id=$2`,[req.params.examId,cl.id])).rows;
   let classified=0,admitted=0,totalAvg=0;
-  for(const c of cand){const gr=(await q('SELECT subject_id,score FROM grades WHERE exam_id=$1 AND candidate_id=$2',[req.params.examId,c.id])).rows;const gm=new Map(gr.map(x=>[Number(x.subject_id),x.score===null?null:Number(x.score)]));if(subs.every(s=>gm.has(Number(s.id))&&gm.get(Number(s.id))!==null)){const sum= subs.reduce((a,s)=>a+(gm.get(Number(s.id))*Number(s.coefficient)),0);const avg=round2(sum/subs.reduce((a,s)=>a+Number(s.coefficient),0));classified++;totalAvg+=avg;if(avg>=10)admitted++;}}
+  for(const c of cand){ const gr=(await q(
+  `SELECT subject_id,score
+   FROM grades
+   WHERE exam_id=$1
+     AND candidate_id=$2
+     AND status='submitted'
+     AND score IS NOT NULL`,
+  [req.params.examId,c.id]
+)).rows;const gm=new Map(gr.map(x=>[Number(x.subject_id),x.score===null?null:Number(x.score)]));if(subs.every(s=>gm.has(Number(s.id))&&gm.get(Number(s.id))!==null)){const sum= subs.reduce((a,s)=>a+(gm.get(Number(s.id))*Number(s.coefficient)),0);const avg=round2(sum/subs.reduce((a,s)=>a+Number(s.coefficient),0));classified++;totalAvg+=avg;if(avg>=10)admitted++;}}
   perClass.push({classId:cl.id,className:cl.name,examLevel:cl.exam_level,series:cl.series,total:cand.length,classified,unclassified:cand.length-classified,admitted,average:classified?round2(totalAvg/classified):null});
  }
  const bySeries=new Map();for(const c of perClass){const k=c.examLevel+' · '+c.series;if(!bySeries.has(k))bySeries.set(k,{examLevel:c.examLevel,series:c.series,total:0,classified:0,unclassified:0,admitted:0,weightedSum:0});const x=bySeries.get(k);x.total+=c.total;x.classified+=c.classified;x.unclassified+=c.unclassified;x.admitted+=c.admitted;if(c.average!==null)x.weightedSum+=c.average*c.classified;}
