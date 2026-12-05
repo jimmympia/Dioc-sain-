@@ -45,5 +45,9 @@ async function teacherHome(){const work=await api('/teacher/work');$('#adminTabs
     msg(e.message);
   }
 }; window.submitGrades=async()=>{if(!confirm('Confirmer la soumission ? Les notes seront verrouillées pour vous.'))return;try{await api(`/teacher/submit/${activeAssignment.examId}/${activeAssignment.classId}/${activeAssignment.subjectId}`,{method:'POST'});msg('Notes soumises et verrouillées.');teacherHome()}catch(e){msg(e.message)}};
+}catch(e){
+  msg(e.message);
+}
+};
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>
