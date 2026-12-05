@@ -905,7 +905,7 @@ seen.add(tableNumber);
         `INSERT INTO grades(
            exam_id,candidate_id,subject_id,score,status,teacher_id,updated_at
          )
-         VALUES($1,$2,$3,$4,'draft',$5,now())
+         VALUES($1,$2,$3,$4,'draft',$5,clock_timestamp())
          ON CONFLICT(exam_id,candidate_id,subject_id)
          DO UPDATE SET
            score=EXCLUDED.score,
