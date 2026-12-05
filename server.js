@@ -100,7 +100,10 @@ for(const item of subText.split('|')){
  }
  if(process.env.ADMIN_NAME&&process.env.ADMIN_PASSWORD){const hash=await bcrypt.hash(process.env.ADMIN_PASSWORD,12);await q(`INSERT INTO users(full_name,username,password_hash,role) VALUES($1,'admin',$2,'admin') ON CONFLICT(username) DO NOTHING`,[process.env.ADMIN_NAME,hash]);}
 }
-async function auth(req,res,next){try{const h=req.headers.authorization||'';const token=h.startsWith('Bearer ')?h.slice(7):null;if(!token)return fail(res,401,'Connexion requise.');req.user=jwt.verify(token,SECRET);const u=await q('SELECT active,role,session_version FROM users WHERE id=$1',[req.user.id]);if(!u.rowCount||!u.rows[0].active)return fail(res,401,'Compte désactivé ou inexistant.');if(Number(req.user.sv)!==Number(u.rows[0].session_version))return fail(res,401,'Session révoquée. Reconnectez-vous.');req.user.role=u.rows[0].role;next()}catch(e){return fail(res,401,'Session invalide ou expirée.');}}
+async function auth(req,res,next){try{const h=req.headers.authorization||'';const token=h.startsWith('Bearer ')?h.slice(7):null;if(!token)return fail(res,401,'Connexion requise.'); req.user=jwt.verify(token,SECRET);
+if(!Number.isSafeInteger(Number(req.user.id))||Number(req.user.id)<=0){
+  return fail(res,401,'Identifiant de session invalide.');
+}const u=await q('SELECT active,role,session_version FROM users WHERE id=$1',[req.user.id]);if(!u.rowCount||!u.rows[0].active)return fail(res,401,'Compte désactivé ou inexistant.');if(Number(req.user.sv)!==Number(u.rows[0].session_version))return fail(res,401,'Session révoquée. Reconnectez-vous.');req.user.role=u.rows[0].role;next()}catch(e){return fail(res,401,'Session invalide ou expirée.');}}
 const admin=(req,res,next)=>req.user?.role==='admin'?next():fail(res,403,'Accès réservé à l’administrateur.');
 
 const audit=async(user,action,details={},db=q)=>{
