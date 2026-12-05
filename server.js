@@ -435,15 +435,20 @@ app.put('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(
     await client.query('BEGIN');
 
     const assignment=await client.query(
-      `SELECT id
-       FROM teacher_assignments
-       WHERE teacher_id=$1
-         AND exam_id=$2
-         AND class_id=$3
-         AND subject_id=$4
-       FOR UPDATE`,
-      [req.user.id,examId,classId,subjectId]
-    );
+  `SELECT a.id
+   FROM teacher_assignments a
+   JOIN subjects s
+     ON s.id=a.subject_id
+    AND s.class_id=a.class_id
+   JOIN exams e
+     ON e.id=a.exam_id
+   WHERE a.teacher_id=$1
+     AND a.exam_id=$2
+     AND a.class_id=$3
+     AND a.subject_id=$4
+   FOR UPDATE OF a`,
+  [req.user.id,examId,classId,subjectId]
+);
 
     if(!assignment.rowCount){
       await client.query('ROLLBACK');
