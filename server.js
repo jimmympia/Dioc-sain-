@@ -828,7 +828,7 @@ seen.add(tableNumber);
     }
 
     const candidateByTable=new Map(
-      candidates.rows.map(r=>[Number(r.table_number),r.candidate_id])
+      candidates.rows.map(r=>[String(r.table_number).trim(),r.candidate_id])
     );
 
     let saved=0;
