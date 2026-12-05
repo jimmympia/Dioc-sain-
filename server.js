@@ -529,106 +529,106 @@ app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res
 
   res.json(r.rows);
 }));
-
 app.post('/api/admin/grades/:id/edit',auth,admin,asyncRoute(async(req,res)=>{
-  const rawScore=String(req.body.score??'').trim().replace(',','.');
+  const rawScore=String(req.body?.score??'').trim().replace(',','.');
   const score=Number(rawScore);
   const gradeId=Number(req.params.id);
 
-if(!Number.isSafeInteger(gradeId)||gradeId<=0){
-  return fail(res,400,'Identifiant de note invalide.');
-}
+  if(!Number.isSafeInteger(gradeId)||gradeId<=0){
+    return fail(res,400,'Identifiant de note invalide.');
+  }
 
   if(rawScore===''||!Number.isFinite(score)||score<0||score>20){
     return fail(res,400,'La note doit être comprise entre 0 et 20.');
   }
 
   const client=await pool.connect();
-  let updated;
 
   try{
     await client.query('BEGIN');
 
-  const old=await client.query(
-  `SELECT
-     g.id,
-     g.exam_id,
-     g.candidate_id,
-     g.subject_id,
-     g.score,
-     g.status,
-     c.class_id
-   FROM grades g
-   JOIN candidates c ON c.id=g.candidate_id
-   WHERE g.id=$1`,
-  [gradeId]
-);
+    const old=await client.query(
+      `SELECT
+         g.id,g.exam_id,g.candidate_id,g.subject_id,
+         g.score,g.status,c.class_id
+       FROM grades g
+       JOIN candidates c ON c.id=g.candidate_id
+       WHERE g.id=$1`,
+      [gradeId]
+    );
 
-if(!old.rowCount){
-  await client.query('ROLLBACK');
-  return fail(res,404,'Note introuvable.');
-}
+    if(!old.rowCount){
+      await client.query('ROLLBACK');
+      return fail(res,404,'Note introuvable.');
+    }
 
-const initial=old.rows[0];
+    const initial=old.rows[0];
 
-const deadline=await client.query(
-  `SELECT clock_timestamp()>due_at AS expired
-   FROM grade_deadlines
-   WHERE exam_id=$1
-     AND class_id=$2
-     AND subject_id=$3
-   FOR SHARE`,
-  [initial.exam_id,initial.class_id,initial.subject_id]
-);
+    // Verrouiller l'échéance avant la note, comme dans les routes enseignant.
+    const deadline=await client.query(
+      `SELECT due_at,clock_timestamp()>due_at AS expired
+       FROM grade_deadlines
+       WHERE exam_id=$1 AND class_id=$2 AND subject_id=$3
+       FOR SHARE`,
+      [initial.exam_id,initial.class_id,initial.subject_id]
+    );
 
-if(deadline.rowCount&&deadline.rows[0].expired){
-  await client.query('ROLLBACK');
-  return fail(
-    res,
-    409,
-    'L’échéance est dépassée. Toute modification de note est interdite.'
-  );
-}
+    if(deadline.rowCount&&deadline.rows[0].expired){
+      await client.query('ROLLBACK');
+      return fail(res,409,
+        'L’échéance est dépassée. Toute modification de note est interdite.'
+      );
+    }
 
-const locked=await client.query(
-  `SELECT
-     g.id,
-     g.exam_id,
-     g.candidate_id,
-     g.subject_id,
-     g.score,
-     g.status,
-     c.class_id
-   FROM grades g
-   JOIN candidates c ON c.id=g.candidate_id
-   WHERE g.id=$1
-   FOR UPDATE OF g`,
-  [gradeId]
-);
+    const locked=await client.query(
+      `SELECT
+         g.id,g.exam_id,g.candidate_id,g.subject_id,
+         g.score,g.status,c.class_id
+       FROM grades g
+       JOIN candidates c ON c.id=g.candidate_id
+       WHERE g.id=$1
+       FOR UPDATE OF g`,
+      [gradeId]
+    );
 
-if(!locked.rowCount){
-  await client.query('ROLLBACK');
-  return fail(res,404,'Note introuvable.');
-}
+    if(!locked.rowCount){
+      await client.query('ROLLBACK');
+      return fail(res,404,'Note introuvable.');
+    }
 
-const previous=locked.rows[0];
+    const previous=locked.rows[0];
 
-if(previous.score!==null && Number(previous.score)===score){
-  await client.query('ROLLBACK');
-  return res.json(previous);
-}
-  }
+    if(previous.score!==null&&Number(previous.score)===score){
+      await client.query('ROLLBACK');
+      return res.json(previous);
+    }
+
     const result=await client.query(
       `UPDATE grades
-       SET score=$1,updated_at=now()
+       SET score=$1,updated_at=clock_timestamp()
        WHERE id=$2
        RETURNING *`,
       [score,gradeId]
     );
 
-    updated=result.rows[0];
+    const updated=result.rows[0];
 
-    // L'audit est écrit dans la même transaction que la correction.
+    // Vérification finale : une correction qui franchit l'échéance
+    // pendant la transaction est annulée.
+    const finalDeadline=await client.query(
+      `SELECT clock_timestamp()>due_at AS expired
+       FROM grade_deadlines
+       WHERE exam_id=$1 AND class_id=$2 AND subject_id=$3`,
+      [previous.exam_id,previous.class_id,previous.subject_id]
+    );
+
+    if(finalDeadline.rowCount&&finalDeadline.rows[0].expired){
+      await client.query('ROLLBACK');
+      return fail(res,409,
+        'L’échéance vient d’être dépassée. La correction a été annulée.'
+      );
+    }
+
     await audit(req.user,'admin_grade_edit',{
       gradeId:previous.id,
       examId:previous.exam_id,
@@ -643,7 +643,6 @@ if(previous.score!==null && Number(previous.score)===score){
     },client.query.bind(client));
 
     await client.query('COMMIT');
-
     return res.json(updated);
 
   }catch(e){
