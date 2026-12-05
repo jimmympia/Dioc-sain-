@@ -317,6 +317,11 @@ app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res
 app.post('/api/admin/grades/:id/edit',auth,admin,asyncRoute(async(req,res)=>{
   const rawScore=String(req.body.score??'').trim().replace(',','.');
   const score=Number(rawScore);
+  const gradeId=Number(req.params.id);
+
+if(!Number.isSafeInteger(gradeId)||gradeId<=0){
+  return fail(res,400,'Identifiant de note invalide.');
+}
 
   if(rawScore===''||!Number.isFinite(score)||score<0||score>20){
     return fail(res,400,'La note doit être comprise entre 0 et 20.');
