@@ -347,6 +347,10 @@ if(!Number.isSafeInteger(gradeId)||gradeId<=0){
     }
 
     const previous=old.rows[0];
+    if(Number(previous.score)===score){
+  await client.query('ROLLBACK');
+  return res.json(previous);
+}
 
     const result=await client.query(
       `UPDATE grades
