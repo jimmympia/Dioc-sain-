@@ -203,11 +203,18 @@ app.post('/api/admin/deadlines',auth,admin,asyncRoute(async(req,res)=>{
     SELECT e.id
     FROM exams e
     JOIN exam_classes c ON c.id=$2
-    JOIN subjects s
-      ON s.id=$3
-     AND s.class_id=c.id
-    WHERE e.id=$1
-    LIMIT 1
+JOIN subjects s
+  ON s.id=$3
+ AND s.class_id=c.id
+WHERE e.id=$1
+  AND EXISTS (
+    SELECT 1
+    FROM exam_candidates ec
+    JOIN candidates ca ON ca.id=ec.candidate_id
+    WHERE ec.exam_id=e.id
+      AND ca.class_id=c.id
+  )
+LIMIT 1
   `,[exam,cls,subject]);
 
   if(!valid.rowCount){
