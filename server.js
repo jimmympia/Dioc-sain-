@@ -223,8 +223,7 @@ app.post('/api/admin/deadlines',auth,admin,asyncRoute(async(req,res)=>{
 
   res.json(r.rows[0]);
 }));
-
-                                                      app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res)=>{
+app.get('/api/admin/deadline-report/:examId',auth,admin,asyncRoute(async(req,res)=>{
   const r=await q(`
     SELECT
       u.id teacher_id,
