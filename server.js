@@ -792,7 +792,7 @@ seen.add(tableNumber);
     }
 
     const deadline=await client.query(
-      `SELECT due_at,now()>due_at AS expired
+      `SELECT due_at,clock_timestamp()>due_at AS expired
        FROM grade_deadlines
        WHERE exam_id=$1
          AND class_id=$2
