@@ -395,7 +395,60 @@ if(!Number.isSafeInteger(gradeId)||gradeId<=0){
   }
 }));
 
-app.post('/api/admin/comments',auth,admin,asyncRoute(async(req,res)=>{const {examId,candidateId,classId,body,visibility='admin',kind='remarque'}=req.body;if(!body?.trim())return fail(res,400,'Commentaire vide.');const r=await q('INSERT INTO comments(exam_id,candidate_id,class_id,author_id,kind,body,visibility) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[examId||null,candidateId||null,classId||null,req.user.id,kind,body.trim(),visibility]);res.status(201).json(r.rows[0])}));
+app.post('/api/admin/comments',auth,admin,asyncRoute(async(req,res)=>{
+  const {
+    examId,
+    candidateId,
+    classId,
+    body,
+    visibility='admin',
+    kind='remarque'
+  }=req.body;
+
+  if(typeof body!=='string'||!body.trim()){
+    return fail(res,400,'Commentaire vide.');
+  }
+
+  if(body.trim().length>5000){
+    return fail(res,400,'Commentaire trop long (maximum 5000 caractères).');
+  }
+
+  if(!['admin','teacher'].includes(visibility)){
+    return fail(res,400,'Visibilité du commentaire invalide.');
+  }
+
+  if(!['remarque','incident','information','discipline'].includes(kind)){
+    return fail(res,400,'Type de commentaire invalide.');
+  }
+
+  const validId=v=>
+    v===undefined||v===null||v===''||
+    (Number.isSafeInteger(Number(v))&&Number(v)>0);
+
+  if(!validId(examId)||!validId(candidateId)||!validId(classId)){
+    return fail(res,400,'Identifiant invalide.');
+  }
+
+  const r=await q(
+    `INSERT INTO comments(
+       exam_id,candidate_id,class_id,author_id,
+       kind,body,visibility
+     )
+     VALUES($1,$2,$3,$4,$5,$6,$7)
+     RETURNING *`,
+    [
+      examId||null,
+      candidateId||null,
+      classId||null,
+      req.user.id,
+      kind,
+      body.trim(),
+      visibility
+    ]
+  );
+
+  res.status(201).json(r.rows[0]);
+}));
 app.post('/api/admin/logo',auth,admin,asyncRoute(async(req,res)=>{const {dataUrl}=req.body;if(!/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl||''))return fail(res,400,'Image PNG, JPEG ou WebP requise.');if(dataUrl.length>2_000_000)return fail(res,413,'Logo trop volumineux (maximum environ 1,5 Mo).');await q(`INSERT INTO settings(key,value) VALUES('logo_data_url',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`,[dataUrl]);res.json({saved:true})}));
 app.get('/api/logo',asyncRoute(async(req,res)=>{const r=await q("SELECT value FROM settings WHERE key='logo_data_url'");res.json({logo:r.rows[0]?.value||null})}));
 
