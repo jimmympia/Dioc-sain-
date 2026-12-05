@@ -581,6 +581,7 @@ const deadline=await client.query(
    WHERE exam_id=$1
      AND class_id=$2
      AND subject_id=$3`,
+  FOR SHARE 
   [previous.exam_id,previous.class_id,previous.subject_id]
 );
 
