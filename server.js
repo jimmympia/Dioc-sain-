@@ -102,7 +102,14 @@ for(const item of subText.split('|')){
 }
 async function auth(req,res,next){try{const h=req.headers.authorization||'';const token=h.startsWith('Bearer ')?h.slice(7):null;if(!token)return fail(res,401,'Connexion requise.');req.user=jwt.verify(token,SECRET);const u=await q('SELECT active,role,session_version FROM users WHERE id=$1',[req.user.id]);if(!u.rowCount||!u.rows[0].active)return fail(res,401,'Compte désactivé ou inexistant.');if(Number(req.user.sv)!==Number(u.rows[0].session_version))return fail(res,401,'Session révoquée. Reconnectez-vous.');req.user.role=u.rows[0].role;next()}catch(e){return fail(res,401,'Session invalide ou expirée.');}}
 const admin=(req,res,next)=>req.user?.role==='admin'?next():fail(res,403,'Accès réservé à l’administrateur.');
-const audit=async(user,action,details={})=>q('INSERT INTO audit_logs(actor_id,action,details) VALUES($1,$2,$3)',[user?.id||null,action,details]);
+
+const audit=async(user,action,details={},db=q)=>{
+  return db(
+    'INSERT INTO audit_logs(actor_id,action,details) VALUES($1,$2,$3)',
+    [user?.id||null,action,details]
+  );
+};
+
 const makeCode=async()=>{const r=await q("SELECT nextval('teacher_code_seq') AS n");const n=Number(r.rows[0].n);if(n>999)throw Error('Tous les codes disponibles sont utilisés.');return 'u24a'+String(n).padStart(3,'0')};
 
 app.get('/api/health',asyncRoute(async(req,res)=>{await q('SELECT 1');res.json({ok:true,database:'connected',version:'1.0.0'})}));
