@@ -50,5 +50,39 @@ await window.openGrade(examId,classId,subjectId,exam,cl,sub);
   msg(e.message);
 }
 };
+  window.teacherHome=async function(){
+  const work=await api('/teacher/work');
+  $('#adminTabs').classList.add('hidden');
+
+  $('#view').innerHTML=`
+    <h2>Mes saisies</h2>
+    <div class="grid">
+      ${work.map((w,i)=>`
+        <div class="card">
+          <h3>${esc(w.exam_name)}</h3>
+          <p>${esc(w.class_name)} — ${esc(w.subject_name)}</p>
+          <button type="button" data-open-grade="${i}">
+            Ouvrir la saisie
+          </button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+
+  $('#view').querySelectorAll('[data-open-grade]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      const w=work[Number(button.dataset.openGrade)];
+      if(!w)return;
+      window.openGrade(
+        w.exam_id,
+        w.class_id,
+        w.subject_id,
+        w.exam_name,
+        w.class_name,
+        w.subject_name
+      );
+    });
+  });
+};
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>
