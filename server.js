@@ -267,6 +267,7 @@ app.patch('/api/admin/subjects/:id',auth,admin,asyncRoute(async(req,res)=>{const
 app.delete('/api/admin/subjects/:id',auth,admin,asyncRoute(async(req,res)=>{const used=await q('SELECT (EXISTS(SELECT 1 FROM grades WHERE subject_id=$1) OR EXISTS(SELECT 1 FROM teacher_assignments WHERE subject_id=$1) OR EXISTS(SELECT 1 FROM grade_deadlines WHERE subject_id=$1)) used',[req.params.id]);if(used.rows[0]?.used)return fail(res,409,'Cette matière est déjà utilisée dans des notes, attributions ou échéances. Désactivez-la pour préserver l’historique.');const r=await q('DELETE FROM subjects WHERE id=$1 RETURNING id',[req.params.id]);if(!r.rowCount)return fail(res,404,'Matière introuvable.');await audit(req.user,'subject_deleted',{subjectId:req.params.id});res.json({deleted:true})}));
 app.post('/api/admin/exams',auth,admin,asyncRoute(async(req,res)=>{const {name,schoolYear}=req.body;if(!name)return fail(res,400,'Nom de l’examen requis.');const r=await q('INSERT INTO exams(name,school_year) VALUES($1,$2) RETURNING *',[name,schoolYear||null]);await audit(req.user,'exam_created',r.rows[0]);res.status(201).json(r.rows[0])}));
 
+
 app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{
   const {examId,classId,candidates}=req.body;
 
@@ -279,6 +280,10 @@ app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{
     !Array.isArray(candidates)||!candidates.length
   ){
     return fail(res,400,'Examen, classe et liste de candidats requis ou invalides.');
+  }
+
+  if(candidates.some(c=>!c||typeof c!=='object'||Array.isArray(c))){
+    return fail(res,400,'La liste contient un candidat invalide.');
   }
 
   const valid=await q(
@@ -294,12 +299,9 @@ app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{
     return fail(res,400,'Examen ou classe introuvable.');
   }
 
-  if(candidates.some(c=>!c||typeof c!=='object')){
-    return fail(res,400,'La liste contient un candidat invalide.');
-  }
-
   const client=await pool.connect();
   let added=0;
+  let skipped=0;
 
   try{
     await client.query('BEGIN');
@@ -308,16 +310,61 @@ app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{
       const full=String(c.fullName||'').trim();
       if(!full)continue;
 
-      const gender=['M','F'].includes(c.gender)?c.gender:null;
+      const gender=['M','F'].includes(
+        String(c.gender||'').trim().toUpperCase()
+      )?String(c.gender).trim().toUpperCase():null;
 
-      const cr=await client.query(
-        `INSERT INTO candidates(
-          class_id,full_name,gender,identity_number
-        )
-        VALUES($1,$2,$3,$4)
-        RETURNING id`,
-        [cls,full,gender,c.identityNumber||null]
-      );
+      const identity=String(c.identityNumber||'').trim()||null;
+
+      let candidateId=null;
+
+      if(identity){
+        const existing=await client.query(
+          `SELECT id
+           FROM candidates
+           WHERE class_id=$1
+             AND BTRIM(identity_number)=$2
+           ORDER BY id
+           FOR UPDATE`,
+          [cls,identity]
+        );
+
+        if(existing.rowCount>1){
+          throw Error(
+            'Plusieurs dossiers portent le numéro officiel '+identity+
+            '. Corrigez les doublons avant de continuer.'
+          );
+        }
+
+        if(existing.rowCount===1){
+          candidateId=existing.rows[0].id;
+        }
+      }
+
+      if(candidateId){
+        const enrolled=await client.query(
+          `SELECT 1
+           FROM exam_candidates
+           WHERE exam_id=$1 AND candidate_id=$2`,
+          [exam,candidateId]
+        );
+
+        if(enrolled.rowCount){
+          skipped++;
+          continue;
+        }
+      }else{
+        const cr=await client.query(
+          `INSERT INTO candidates(
+            class_id,full_name,gender,identity_number
+          )
+          VALUES($1,$2,$3,$4)
+          RETURNING id`,
+          [cls,full,gender,identity]
+        );
+
+        candidateId=cr.rows[0].id;
+      }
 
       let no=null;
 
@@ -348,13 +395,13 @@ app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{
           exam_id,candidate_id,table_number
         )
         VALUES($1,$2,$3)`,
-        [exam,cr.rows[0].id,no]
+        [exam,candidateId,no]
       );
 
       added++;
     }
 
-    if(added===0){
+    if(added===0&&skipped===0){
       await client.query('ROLLBACK');
       return fail(res,400,'Aucun candidat valide à importer.');
     }
@@ -371,11 +418,13 @@ app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{
   await audit(req.user,'candidates_imported',{
     examId:exam,
     classId:cls,
-    added
+    added,
+    skipped
   });
 
-  res.status(201).json({added});
+  res.status(201).json({added,skipped});
 }));
+
 
 app.get('/api/admin/candidates/:examId/:classId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT c.id,c.full_name,c.identity_number,c.gender,ec.table_number FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id WHERE ec.exam_id=$1 AND c.class_id=$2 ORDER BY c.full_name`,[req.params.examId,req.params.classId]);res.json(r.rows)}));
 
