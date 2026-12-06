@@ -60,7 +60,6 @@ async function migrate(){
  await q(`CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT)`);
  await q(`CREATE TABLE IF NOT EXISTS notification_events(id BIGSERIAL PRIMARY KEY, event_key TEXT UNIQUE NOT NULL, body JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT now(), read_at TIMESTAMPTZ)`);
  await q(`CREATE TABLE IF NOT EXISTS audit_logs(id BIGSERIAL PRIMARY KEY, actor_id BIGINT REFERENCES users(id), action TEXT NOT NULL, details JSONB, created_at TIMESTAMPTZ DEFAULT now())`);
- await q(`CREATE SEQUENCE IF NOT EXISTS teacher_code_seq START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 999 NO CYCLE`);
   const duplicateNames=await q(`
    SELECT lower(full_name) AS name,COUNT(*)::int AS total
    FROM users
