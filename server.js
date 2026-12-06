@@ -260,7 +260,52 @@ app.post('/api/admin/teachers',auth,admin,asyncRoute(async(req,res)=>{
 }));
 
 
-app.post('/api/admin/teachers/:id/reset-code',auth,admin,asyncRoute(async(req,res)=>{const code=await makeCode();const hash=await bcrypt.hash(code,12);const r=await q("UPDATE users SET password_hash=$1,session_version=session_version+1 WHERE id=$2 AND role='teacher' RETURNING id,full_name",[hash,req.params.id]);if(!r.rowCount)return fail(res,404,'Enseignant introuvable.');await audit(req.user,'teacher_code_reset',{teacherId:req.params.id});res.json({teacher:r.rows[0],temporaryCode:code})}));
+
+app.post('/api/admin/teachers/:id/reset-code',auth,admin,asyncRoute(async(req,res)=>{
+  const code=String(req.body.code||'').trim();
+
+  if(!/^u\d{2}a\d{3}$/.test(code)){
+    return fail(res,400,'Le code doit respecter le format u24a001.');
+  }
+
+  const existing=await q(
+    `SELECT id,password_hash
+     FROM users
+     WHERE role='teacher' AND id<>$1`,
+    [req.params.id]
+  );
+
+  for(const user of existing.rows){
+    if(await bcrypt.compare(code,user.password_hash)){
+      return fail(res,409,'Ce code personnel est déjà attribué à un autre enseignant.');
+    }
+  }
+
+  const hash=await bcrypt.hash(code,12);
+
+  const r=await q(
+    `UPDATE users
+     SET password_hash=$1,
+         session_version=session_version+1
+     WHERE id=$2 AND role='teacher'
+     RETURNING id,full_name`,
+    [hash,req.params.id]
+  );
+
+  if(!r.rowCount){
+    return fail(res,404,'Enseignant introuvable.');
+  }
+
+  await audit(req.user,'teacher_code_reset',{
+    teacherId:req.params.id
+  });
+
+  res.json({
+    teacher:r.rows[0],
+    temporaryCode:code
+  });
+}));
+
 app.patch('/api/admin/teachers/:id',auth,admin,asyncRoute(async(req,res)=>{const {active,fullName}=req.body;const r=await q("UPDATE users SET active=COALESCE($1,active),full_name=COALESCE($2,full_name) WHERE id=$3 AND role='teacher' RETURNING id,full_name,active",[active??null,fullName?.trim()||null,req.params.id]);if(!r.rowCount)return fail(res,404,'Enseignant introuvable.');await audit(req.user,'teacher_updated',{teacherId:req.params.id,active});res.json(r.rows[0])}));
 app.delete('/api/admin/teachers/:id',auth,admin,asyncRoute(async(req,res)=>{
   const r=await q(
