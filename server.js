@@ -379,6 +379,7 @@ app.post('/api/admin/candidates/import',auth,admin,asyncRoute(async(req,res)=>{
 
 app.get('/api/admin/candidates/:examId/:classId',auth,admin,asyncRoute(async(req,res)=>{const r=await q(`SELECT c.id,c.full_name,c.identity_number,c.gender,ec.table_number FROM exam_candidates ec JOIN candidates c ON c.id=ec.candidate_id WHERE ec.exam_id=$1 AND c.class_id=$2 ORDER BY c.full_name`,[req.params.examId,req.params.classId]);res.json(r.rows)}));
 
+
 app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{
   const {teacherId,examId,classId,subjectId}=req.body;
   const ids=[teacherId,examId,classId,subjectId].map(Number);
@@ -387,41 +388,130 @@ app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{
     return fail(res,400,'Identifiants d’affectation invalides.');
   }
 
-  const valid=await q(
-    `SELECT u.id
-     FROM users u
-     JOIN exams e ON e.id=$2
-     JOIN exam_classes c ON c.id=$3
-     JOIN subjects s ON s.id=$4 AND s.class_id=c.id
-     WHERE u.id=$1
-       AND u.role='teacher'
-       AND u.active=true
-       AND EXISTS (
-         SELECT 1
-         FROM exam_candidates ec
-         JOIN candidates ca ON ca.id=ec.candidate_id
-         WHERE ec.exam_id=e.id
-           AND ca.class_id=c.id
-       )
-     LIMIT 1`,
-    ids
-  );
+  const client=await pool.connect();
 
-  if(!valid.rowCount){
-    return fail(res,400,'Enseignant, examen, classe ou matière invalide. Vérifiez que la classe possède au moins un candidat inscrit à cet examen.');
+  try{
+    await client.query('BEGIN');
+
+    const valid=await client.query(
+      `SELECT u.id,u.full_name
+       FROM users u
+       JOIN exams e ON e.id=$2
+       JOIN exam_classes c ON c.id=$3
+       JOIN subjects s ON s.id=$4 AND s.class_id=c.id
+       WHERE u.id=$1
+         AND u.role='teacher'
+         AND u.active=true
+         AND EXISTS(
+           SELECT 1
+           FROM exam_candidates ec
+           JOIN candidates ca ON ca.id=ec.candidate_id
+           WHERE ec.exam_id=e.id
+             AND ca.class_id=c.id
+         )
+       LIMIT 1`,
+      ids
+    );
+
+    if(!valid.rowCount){
+      await client.query('ROLLBACK');
+      return fail(res,400,
+        'Enseignant, examen, classe ou matière invalide. Vérifiez que la classe possède au moins un candidat inscrit à cet examen.'
+      );
+    }
+
+    const current=await client.query(
+      `SELECT ta.id,ta.teacher_id,u.full_name
+       FROM teacher_assignments ta
+       JOIN users u ON u.id=ta.teacher_id
+       WHERE ta.exam_id=$1
+         AND ta.class_id=$2
+         AND ta.subject_id=$3
+       FOR UPDATE OF ta`,
+      [ids[1],ids[2],ids[3]]
+    );
+
+    let assignment;
+    let oldTeacherId=null;
+    let oldTeacherName=null;
+    let replaced=false;
+
+    if(current.rowCount){
+      oldTeacherId=Number(current.rows[0].teacher_id);
+      oldTeacherName=current.rows[0].full_name;
+
+      if(oldTeacherId===ids[0]){
+        await client.query('COMMIT');
+        return res.status(200).json({alreadyAssigned:true});
+      }
+
+      const updated=await client.query(
+        `UPDATE teacher_assignments
+         SET teacher_id=$1
+         WHERE id=$2
+         RETURNING *`,
+        [ids[0],current.rows[0].id]
+      );
+
+      assignment=updated.rows[0];
+      replaced=true;
+    }else{
+      const inserted=await client.query(
+        `INSERT INTO teacher_assignments
+         (teacher_id,exam_id,class_id,subject_id)
+         VALUES($1,$2,$3,$4)
+         RETURNING *`,
+        ids
+      );
+
+      assignment=inserted.rows[0];
+    }
+
+    const transferred=await client.query(
+      `UPDATE grades g
+       SET teacher_id=$1
+       FROM candidates ca
+       WHERE g.candidate_id=ca.id
+         AND g.exam_id=$2
+         AND ca.class_id=$3
+         AND g.subject_id=$4
+         AND g.status='draft'
+         AND (g.teacher_id=$5 OR g.teacher_id IS NULL)`,
+      [ids[0],ids[1],ids[2],ids[3],oldTeacherId]
+    );
+
+    await audit(
+      req.user,
+      replaced?'teacher_assignment_replaced':'teacher_assignment_created',
+      {
+        examId:ids[1],
+        classId:ids[2],
+        subjectId:ids[3],
+        previousTeacherId:oldTeacherId,
+        previousTeacherName:oldTeacherName,
+        newTeacherId:ids[0],
+        newTeacherName:valid.rows[0].full_name,
+        transferredDrafts:transferred.rowCount
+      },
+      client
+    );
+
+    await client.query('COMMIT');
+
+    res.status(replaced?200:201).json({
+      assignment,
+      replaced,
+      transferredDrafts:transferred.rowCount
+    });
+
+  }catch(error){
+    await client.query('ROLLBACK').catch(()=>{});
+    throw error;
+  }finally{
+    client.release();
   }
-
-  const r=await q(
-    `INSERT INTO teacher_assignments
-     (teacher_id,exam_id,class_id,subject_id)
-     VALUES($1,$2,$3,$4)
-     ON CONFLICT DO NOTHING
-     RETURNING *`,
-    ids
-  );
-
-  res.status(201).json(r.rows[0]||{alreadyAssigned:true});
 }));
+
 
 
 app.post('/api/admin/deadlines',auth,admin,asyncRoute(async(req,res)=>{
