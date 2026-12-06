@@ -1188,6 +1188,7 @@ const afterDeadline=deadline.rowCount
       return fail(res,409,'Aucun candidat inscrit dans cette classe pour cet examen.');
     }
 
+    
     const missing=await client.query(
       `SELECT COUNT(*)::int AS total
        FROM exam_candidates ec
@@ -1196,10 +1197,6 @@ const afterDeadline=deadline.rowCount
          ON g.exam_id=ec.exam_id
         AND g.candidate_id=c.id
         AND g.subject_id=$3
-        AND (
-  g.teacher_id=$6
-  OR g.teacher_id IS NULL
-)
        WHERE ec.exam_id=$1
          AND c.class_id=$2
          AND (
@@ -1211,8 +1208,9 @@ const afterDeadline=deadline.rowCount
              AND g.updated_at>$5::timestamptz
            )
          )`,
-      [examId,classId,subjectId,afterDeadline,dueAt,req.user.id]
+      [examId,classId,subjectId,afterDeadline,dueAt]
     );
+
 
     if(missing.rows[0].total>0){
       await client.query('ROLLBACK');
