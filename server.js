@@ -516,6 +516,7 @@ app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{
       assignment=inserted.rows[0];
     }
 
+    
     const transferred=await client.query(
       `UPDATE grades g
        SET teacher_id=$1
@@ -524,10 +525,10 @@ app.post('/api/admin/assignments',auth,admin,asyncRoute(async(req,res)=>{
          AND g.exam_id=$2
          AND ca.class_id=$3
          AND g.subject_id=$4
-         AND g.status='draft'
-         AND (g.teacher_id=$5 OR g.teacher_id IS NULL)`,
-      [ids[0],ids[1],ids[2],ids[3],oldTeacherId]
+         AND g.status='draft'`,
+      [ids[0],ids[1],ids[2],ids[3]]
     );
+
 
     await audit(
       req.user,
