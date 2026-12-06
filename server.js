@@ -933,6 +933,7 @@ app.get('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(
     return fail(res,403,'Matière non attribuée.');
   }
 
+  
   const r=await q(
     `SELECT
        ec.table_number,
@@ -941,14 +942,13 @@ app.get('/api/teacher/grades/:examId/:classId/:subjectId',auth,asyncRoute(async(
      FROM exam_candidates ec
      JOIN candidates c ON c.id=ec.candidate_id
      LEFT JOIN grades g
-  ON g.exam_id=ec.exam_id
- AND g.candidate_id=c.id
- AND g.subject_id=$3
- AND (g.teacher_id=$4 OR g.teacher_id IS NULL)
+       ON g.exam_id=ec.exam_id
+      AND g.candidate_id=c.id
+      AND g.subject_id=$3
      WHERE ec.exam_id=$1
        AND c.class_id=$2
      ORDER BY ec.table_number`,
-    [examId,classId,subjectId,req.user.id]
+    [examId,classId,subjectId]
   );
 
   res.json(r.rows);
