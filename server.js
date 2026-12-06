@@ -202,14 +202,32 @@ app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{
  q("SELECT id,full_name,username,active,created_at FROM users WHERE role='teacher' ORDER BY full_name"),q('SELECT * FROM exams ORDER BY created_at DESC'),q('SELECT * FROM exam_classes ORDER BY name'),q('SELECT * FROM notification_events ORDER BY created_at DESC LIMIT 30'),q(`SELECT d.*,e.name exam_name,c.name class_name,s.name subject_name FROM grade_deadlines d JOIN exams e ON e.id=d.exam_id JOIN exam_classes c ON c.id=d.class_id JOIN subjects s ON s.id=d.subject_id ORDER BY due_at`)
  ]);res.json({teachers:teachers.rows,exams:exams.rows,classes:classes.rows,notifications:notifications.rows,deadlines:deadlines.rows})}));
 
+
 app.post('/api/admin/teachers',auth,admin,asyncRoute(async(req,res)=>{
   const full=String(req.body.fullName||'').trim();
+  const code=String(req.body.code||'').trim();
 
   if(full.length<3||full.length>150){
     return fail(res,400,'Le nom complet doit contenir entre 3 et 150 caractères.');
   }
 
-  const code=await makeCode();
+  if(!/^u\d{2}a\d{3}$/.test(code)){
+    return fail(res,400,'Le code doit respecter le format u24a001.');
+  }
+
+  const existing=await q(
+    `SELECT password_hash
+     FROM users
+     WHERE role='teacher'`,
+    []
+  );
+
+  for(const user of existing.rows){
+    if(await bcrypt.compare(code,user.password_hash)){
+      return fail(res,409,'Ce code personnel est déjà attribué à un autre enseignant.');
+    }
+  }
+
   const hash=await bcrypt.hash(code,12);
   const username='teacher_'+crypto.randomBytes(6).toString('hex');
 
@@ -240,6 +258,7 @@ app.post('/api/admin/teachers',auth,admin,asyncRoute(async(req,res)=>{
     temporaryCode:code
   });
 }));
+
 
 app.post('/api/admin/teachers/:id/reset-code',auth,admin,asyncRoute(async(req,res)=>{const code=await makeCode();const hash=await bcrypt.hash(code,12);const r=await q("UPDATE users SET password_hash=$1,session_version=session_version+1 WHERE id=$2 AND role='teacher' RETURNING id,full_name",[hash,req.params.id]);if(!r.rowCount)return fail(res,404,'Enseignant introuvable.');await audit(req.user,'teacher_code_reset',{teacherId:req.params.id});res.json({teacher:r.rows[0],temporaryCode:code})}));
 app.patch('/api/admin/teachers/:id',auth,admin,asyncRoute(async(req,res)=>{const {active,fullName}=req.body;const r=await q("UPDATE users SET active=COALESCE($1,active),full_name=COALESCE($2,full_name) WHERE id=$3 AND role='teacher' RETURNING id,full_name,active",[active??null,fullName?.trim()||null,req.params.id]);if(!r.rowCount)return fail(res,404,'Enseignant introuvable.');await audit(req.user,'teacher_updated',{teacherId:req.params.id,active});res.json(r.rows[0])}));
