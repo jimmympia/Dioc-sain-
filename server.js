@@ -141,7 +141,6 @@ const audit=async(user,action,details={},db=q)=>{
   );
 };
 
-const makeCode=async()=>{const r=await q("SELECT nextval('teacher_code_seq') AS n");const n=Number(r.rows[0].n);if(n>999)throw Error('Tous les codes disponibles sont utilisés.');return 'u24a'+String(n).padStart(3,'0')};
 
 app.get('/api/health',asyncRoute(async(req,res)=>{await q('SELECT 1');res.json({ok:true,database:'connected',version:'1.0.0'})}));
 
