@@ -9,9 +9,76 @@ $('#loginBtn').onclick=async()=>{try{$('#loginMsg').textContent='Connexion…';c
 async function loadOverview(){overview=await api('/admin/overview')}
 $('#adminTabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)};function showTab(tab){document.querySelectorAll('#adminTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));({home:homeView,teachers:teachersView,setup:setupView,candidates:candidatesView,assign:assignView,reports:reportsView,settings:settingsView}[tab]||homeView)()}
 function homeView(){const notes=overview.notifications||[];$('#view').innerHTML=`<div class="card"><h2>Tableau de bord</h2><div class="stats"><div><b>${overview.teachers.length}</b><small>Enseignants</small></div><div><b>${overview.exams.length}</b><small>Examens</small></div><div><b>${overview.classes.length}</b><small>Classes / séries</small></div><div><b>${notes.filter(n=>!n.read_at).length}</b><small>Alertes non lues</small></div></div></div><div class="card"><h3>Alertes de saisie des notes</h3>${notes.length?notes.map(n=>`<p><span class="pill ${n.body.type==='RETARD'?'bad':'warn'}">${n.body.type}</span> ${esc(n.body.exam)} · ${esc(n.body.class)} · ${esc(n.body.subject)} — ${n.body.submitted}/${n.body.expected} soumises <button class="secondary" onclick="markRead(${n.id})">Marquer lue</button></p>`).join(''):'<p class="muted">Aucune alerte pour le moment.</p>'}</div><div class="card"><h3>Rappel</h3><p>Une alerte automatique est créée 48 heures avant chaque échéance si des notes restent à soumettre, puis un signalement est créé après dépassement.</p></div>`}
-window.markRead=async id=>{await api('/admin/notifications/'+id+'/read',{method:'POST'});await loadOverview();homeView()};
-function teachersView(){$('#view').innerHTML=`<div class="card"><h2>Créer un enseignant</h2><div class="field"><label>Nom et prénom (identifiant de connexion)</label><input id="newTeacher" placeholder="Nom complet"></div><button onclick="createTeacher()">Créer le compte et attribuer un code</button><p class="muted">Le code sera affiché une seule fois. Transmettez-le à l'enseignant. Le même lien de l'application est utilisé par tous.</p></div><div class="card"><h3>Comptes enseignants</h3><div class="tablewrap"><table><tr><th>Identifiant enseignant</th><th>État</th><th>Actions</th></tr>${overview.teachers.map(t=>`<tr><td>${esc(t.full_name)}</td><td>${t.active?'Actif':'Désactivé'}</td><td><button class="secondary" onclick="resetCode(${t.id})">Réinitialiser code</button><button class="${t.active?'danger':'secondary'}" onclick="toggleTeacher(${t.id},${!t.active})">${t.active?'Désactiver':'Activer'}</button><button class="danger" onclick="deleteTeacher(${t.id})">Archiver</button></td></tr>`).join('')}</table></div></div>`}
-window.createTeacher=async()=>{try{const d=await api('/admin/teachers',{method:'POST',body:JSON.stringify({fullName:$('#newTeacher').value})});msg('Compte créé pour '+d.teacher.full_name+'\nCode personnel : '+d.temporaryCode+'\nNotez-le et transmettez-le à l’enseignant.');await loadOverview();teachersView()}catch(e){msg(e.message)}};window.resetCode=async id=>{if(!confirm('Réinitialiser le code de cet enseignant ?'))return;try{const d=await api('/admin/teachers/'+id+'/reset-code',{method:'POST'});msg('Nouveau code personnel : '+d.temporaryCode);await loadOverview();teachersView()}catch(e){msg(e.message)}};window.toggleTeacher=async(id,active)=>{try{await api('/admin/teachers/'+id,{method:'PATCH',body:JSON.stringify({active})});await loadOverview();teachersView()}catch(e){msg(e.message)}};window.deleteTeacher=async id=>{if(!confirm('Archiver ce compte enseignant ? Il ne pourra plus se connecter, mais son historique sera conservé.'))return;try{await api('/admin/teachers/'+id,{method:'DELETE'});await loadOverview();teachersView()}catch(e){msg(e.message)}};
+window.markRead=async id=>{await api('/admin/notifications/'+id+'/read',{method:'POST'});await loadOverview();homeView()};   
+function teachersView(){
+  $('#view').innerHTML=`<div class="card">
+    <h2>Créer un enseignant</h2>
+    <div class="field">
+      <label>Nom et prénom (identifiant de connexion)</label>
+      <input id="newTeacher" placeholder="Nom complet">
+    </div>
+    <div class="field">
+      <label>Code personnel choisi par l'administrateur</label>
+      <input id="newTeacherCode" placeholder="Exemple : u24a001" maxlength="7">
+    </div>
+    <button onclick="createTeacher()">Créer le compte</button>
+    <p class="muted">L'administrateur choisit le code et le transmet à l'enseignant. Le même lien de l'application est utilisé par tous.</p>
+  </div>
+  <div class="card">
+    <h3>Comptes enseignants</h3>
+    <div class="tablewrap">
+      <table>
+        <tr><th>Identifiant enseignant</th><th>État</th><th>Actions</th></tr>
+        ${overview.teachers.map(t=>`<tr>
+          <td>${esc(t.full_name)}</td>
+          <td>${t.active?'Actif':'Désactivé'}</td>
+          <td>
+            <button class="secondary" onclick="resetCode(${t.id})">Réinitialiser code</button>
+            <button class="${t.active?'danger':'secondary'}" onclick="toggleTeacher(${t.id},${!t.active})">${t.active?'Désactiver':'Activer'}</button>
+            <button class="danger" onclick="deleteTeacher(${t.id})">Archiver</button>
+          </td>
+        </tr>`).join('')}
+      </table>
+    </div>
+  </div>`;
+}
+
+window.createTeacher=async()=>{
+  try{
+    const d=await api('/admin/teachers',{
+      method:'POST',
+      body:JSON.stringify({
+        fullName:$('#newTeacher').value,
+        code:$('#newTeacherCode').value
+      })
+    });
+    msg('Compte créé pour '+d.teacher.full_name+
+      '\nCode personnel : '+d.temporaryCode+
+      '\nNotez-le et transmettez-le à l’enseignant.');
+    await loadOverview();
+    teachersView();
+  }catch(e){
+    msg(e.message);
+  }
+};
+
+window.resetCode=async id=>{
+  const code=prompt('Saisissez le nouveau code personnel au format u24a001 :');
+  if(code===null)return;
+
+  try{
+    const d=await api('/admin/teachers/'+id+'/reset-code',{
+      method:'POST',
+      body:JSON.stringify({code})
+    });
+    msg('Nouveau code personnel : '+d.temporaryCode);
+    await loadOverview();
+    teachersView();
+  }catch(e){
+    msg(e.message);
+  }
+};
+ ;window.toggleTeacher=async(id,active)=>{try{await api('/admin/teachers/'+id,{method:'PATCH',body:JSON.stringify({active})});await loadOverview();teachersView()}catch(e){msg(e.message)}};window.deleteTeacher=async id=>{if(!confirm('Archiver ce compte enseignant ? Il ne pourra plus se connecter, mais son historique sera conservé.'))return;try{await api('/admin/teachers/'+id,{method:'DELETE'});await loadOverview();teachersView()}catch(e){msg(e.message)}};
 function setupView(){$('#view').innerHTML=`<div class="card"><h2>Créer un examen</h2><div class="grid"><div class="field"><label>Nom de l'examen</label><input id="examName" placeholder="Examen blanc du premier trimestre"></div><div class="field"><label>Année scolaire</label><input id="schoolYear" placeholder="2026-2027"></div></div><button onclick="createExam()">Créer l'examen</button></div><div class="card"><h3>Examens enregistrés</h3>${overview.exams.map(e=>`<p><b>${esc(e.name)}</b> <span class="muted">${esc(e.school_year||'')}</span></p>`).join('')||'<p class="muted">Aucun examen.</p>'}</div><div class="card"><h3>Classes et séries préchargées</h3><div class="tablewrap"><table><tr><th>Classe</th><th>Examen officiel</th><th>Série</th><th>Matières</th><th>Gérer</th></tr>${overview.classes.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.exam_level)}</td><td>${esc(c.series)}</td><td id="subcount${c.id}">—</td><td><button class="secondary" onclick="manageSubjects(${c.id},'${esc(c.name)}')">Matières</button></td></tr>`).join('')}</table></div></div><div id="subjectEditor"></div>`;overview.classes.forEach(async c=>{try{const s=await api('/admin/subjects/'+c.id);const el=$('#subcount'+c.id);if(el)el.textContent=s.length}catch{}})}window.createExam=async()=>{try{await api('/admin/exams',{method:'POST',body:JSON.stringify({name:$('#examName').value,schoolYear:$('#schoolYear').value})});await loadOverview();setupView();msg('Examen créé.')}catch(e){msg(e.message)}};window.manageSubjects=async(id,name)=>{const s=await api('/admin/subjects/'+id);$('#subjectEditor').innerHTML=`<div class="card"><h3>Matières — ${esc(name)}</h3><div class="tablewrap"><table><tr><th>Matière</th><th>Coefficient</th><th>Actif</th><th>Action</th></tr>${s.map(x=>`<tr><td>${esc(x.name)}</td><td><input id="coef${x.id}" value="${x.coefficient}" type="number" step="0.5"></td><td>${x.active?'Oui':'Non'}</td><td><button onclick="saveSubject(${x.id})">Enregistrer</button><button class="danger" onclick="deleteSubject(${x.id},${id},'${esc(name)}')">Supprimer</button></td></tr>`).join('')}</table></div><div class="grid"><input id="subName" placeholder="Nouvelle matière"><input id="subCoef" type="number" step="0.5" placeholder="Coefficient"></div><button onclick="addSubject(${id})">Ajouter matière</button></div>`};window.saveSubject=async id=>{try{await api('/admin/subjects/'+id,{method:'PATCH',body:JSON.stringify({coefficient:Number($('#coef'+id).value)})});msg('Coefficient mis à jour.')}catch(e){msg(e.message)}};window.addSubject=async id=>{try{await api('/admin/subjects',{method:'POST',body:JSON.stringify({classId:id,name:$('#subName').value,coefficient:Number($('#subCoef').value)})});await manageSubjects(id,'classe');msg('Matière ajoutée.')}catch(e){msg(e.message)}};window.deleteSubject=async(id,classId,name)=>{if(!confirm('Supprimer cette matière ? Si elle a déjà été utilisée, la suppression sera bloquée pour préserver les notes déjà saisies.'))return;try{await api('/admin/subjects/'+id,{method:'DELETE'});await manageSubjects(classId,name)}catch(e){msg(e.message)}};
 function candidatesView(){$('#view').innerHTML=`<div class="card"><h2>Importer les candidats</h2><div class="grid"><div class="field"><label>Examen</label><select id="candExam">${opt(overview.exams,'name')}</select></div><div class="field"><label>Classe / série</label><select id="candClass">${opt(overview.classes)}</select></div></div><div class="field"><label>Liste — une ligne par candidat : Nom et prénom ; Sexe (M/F) ; Numéro d'identité (facultatif)</label><textarea id="candList" placeholder="ABANDA Jean;M;123456789\nMBOG Alice;F;"></textarea></div><button onclick="importCandidates()">Importer et générer les numéros de table</button><p class="muted">Les numéros de table de 4 chiffres sont générés aléatoirement et uniques dans chaque examen. L'identité reste réservée à l'administrateur.</p></div><div class="card"><h3>Consulter la liste confidentielle</h3><div class="grid"><select id="viewExam">${opt(overview.exams,'name')}</select><select id="viewClass">${opt(overview.classes)}</select></div><button onclick="loadCandidates()">Afficher les candidats</button><div id="candidateList"></div></div>`}window.importCandidates=async()=>{try{const candidates=$('#candList').value.split(/\r?\n/).filter(Boolean).map(line=>{const [fullName,gender,identityNumber]=line.split(';');return{fullName:fullName?.trim(),gender:gender?.trim().toUpperCase(),identityNumber:identityNumber?.trim()}});const d=await api('/admin/candidates/import',{method:'POST',body:JSON.stringify({examId:$('#candExam').value,classId:$('#candClass').value,candidates})}); msg(
   d.added+' candidat(s) importé(s).\n'+
