@@ -120,39 +120,75 @@ await window.openGrade(examId,classId,subjectId,exam,cl,sub);
   msg(e.message);
 }
 };
-  window.teacherHome=async function(){
-  const work=await api('/teacher/work');
-  $('#adminTabs').classList.add('hidden');
 
-  $('#view').innerHTML=`
-    <h2>Mes saisies</h2>
-    <div class="grid">
-      ${work.map((w,i)=>`
+window.teacherHome=async function(){
+  try{
+    const work=await api('/teacher/work');
+
+    $('#adminTabs').classList.add('hidden');
+
+    $('#view').innerHTML=`
+      <div class="card">
+        <h2>Espace enseignant — Mes saisies</h2>
+        <p class="muted">
+          Retrouvez vos examens, classes et matières attribués.
+          Les candidats sont identifiés uniquement par leur numéro de table.
+        </p>
+      </div>
+
+      ${work.length ? work.map((w,i)=>`
         <div class="card">
           <h3>${esc(w.exam_name)}</h3>
-          <p>${esc(w.class_name)} — ${esc(w.subject_name)}</p>
+          <p><b>Classe :</b> ${esc(w.class_name)}</p>
+          <p><b>Matière :</b> ${esc(w.subject_name)}</p>
+          <p><b>Coefficient :</b> ${w.coefficient}</p>
+          <p><b>Échéance :</b>
+            ${w.due_at
+              ? new Date(w.due_at).toLocaleString('fr-FR')
+              : 'Non définie'}
+          </p>
           <button type="button" data-open-grade="${i}">
-            Ouvrir la saisie
+            Ouvrir la saisie des notes
           </button>
         </div>
-      `).join('')}
-    </div>
-  `;
+      `).join('') : `
+        <div class="card">
+          <h3>Aucune attribution disponible</h3>
+          <p>
+            Aucune matière ne vous est actuellement présentée.
+            Contactez l'administrateur pour vérifier vos attributions.
+          </p>
+        </div>
+      `}
+    `;
 
-  $('#view').querySelectorAll('[data-open-grade]').forEach(button=>{
-    button.addEventListener('click',()=>{
-      const w=work[Number(button.dataset.openGrade)];
-      if(!w)return;
-      window.openGrade(
-        w.exam_id,
-        w.class_id,
-        w.subject_id,
-        w.exam_name,
-        w.class_name,
-        w.subject_name
-      );
+    $('#view').querySelectorAll('[data-open-grade]').forEach(button=>{
+      button.addEventListener('click',()=>{
+        const w=work[Number(button.dataset.openGrade)];
+        if(!w)return;
+
+        window.openGrade(
+          w.exam_id,
+          w.class_id,
+          w.subject_id,
+          w.exam_name,
+          w.class_name,
+          w.subject_name
+        );
+      });
     });
-  });
+
+  }catch(e){
+    $('#view').innerHTML=`
+      <div class="card">
+        <h3>Impossible de charger vos saisies</h3>
+        <p>${esc(e.message)}</p>
+        <button onclick="teacherHome()">Réessayer</button>
+      </div>
+    `;
+  }
 };
+
+  
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>
